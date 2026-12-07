@@ -1,0 +1,30 @@
+# Caches & temporary files
+*.bak
+*.tmp
+*~
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+
+# Prevent nested git repos or secrets from ever being tracked
+**/.git/
+config/Antigravity/
+config/antigravity/
+config/evolution/
+config/goa-1.0/
+config/dconf/
+config/pulse/
+config/backup_pre_end4_*
+config/backup_dotfiles_*
+config/backup_hyprlithic_*
+config/quickshell/ii/
+config/quickshell/end4-pC/
+config/illogical-impulse/
+local/state/quickshell/user/ai/chats/
+local/state/quickshell/.venv/
+home/.ssh/
+home/.gnupg/
+**/Cache*/
+**/Code Cache*/
+**/GPUCache*/
