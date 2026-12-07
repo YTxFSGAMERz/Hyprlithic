@@ -12,6 +12,8 @@ Singleton {
     property bool ready: false
     property int readWriteDelay: 50 // milliseconds
     property bool blockWrites: false
+    property bool _isReloading: false
+    property bool _suppressNextFileChange: false
 
     function setNestedValue(nestedKey, value) {
         let keys = nestedKey.split(".");
@@ -48,6 +50,8 @@ Singleton {
         interval: root.readWriteDelay
         repeat: false
         onTriggered: {
+            fileWriteTimer.stop()
+            root._isReloading = true
             configFileView.reload()
         }
     }
@@ -57,6 +61,8 @@ Singleton {
         interval: root.readWriteDelay
         repeat: false
         onTriggered: {
+            if (root._isReloading) return
+            root._suppressNextFileChange = true
             configFileView.writeAdapter()
         }
     }
@@ -66,11 +72,23 @@ Singleton {
         path: root.filePath
         watchChanges: true
         blockWrites: root.blockWrites
-        onFileChanged: fileReloadTimer.restart()
-        onAdapterUpdated: fileWriteTimer.restart()
-        onLoaded: root.ready = true
+        onFileChanged: {
+            if (root._suppressNextFileChange) {
+                root._suppressNextFileChange = false
+                return
+            }
+            fileReloadTimer.restart()
+        }
+        onAdapterUpdated: {
+            if (!root._isReloading) fileWriteTimer.restart()
+        }
+        onLoaded: {
+            root._isReloading = false
+            root.ready = true
+        }
         onLoadFailed: error => {
-            if (error == FileViewError.FileNotFound) {
+            root._isReloading = false
+            if (error == FileViewError.FileNotFound && !root.ready) {
                 writeAdapter();
             }
         }

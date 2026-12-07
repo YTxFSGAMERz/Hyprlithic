@@ -932,7 +932,7 @@
     "showHomePath": true,
     "showSearchbar": true,
     "sortMode": "time",
-    "useSystemFileDialog": true,
+    "useSystemFileDialog": false,
     "userPath": "",
     "wallhavenApiKey": "",
     "wallhavenCategories": "111",
