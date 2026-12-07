@@ -7,19 +7,19 @@ import qs.modules.common.functions
 import qs.modules.common.widgets
 
 QuickToggleModel {
-    name: Translation.tr("Dark Mode")
-    statusText: Appearance.m3colors.darkmode ? Translation.tr("Dark") : Translation.tr("Light")
+    name: Translation.tr("Theme Mode")
+    statusText: Wallpapers.themeMode === "smart"
+        ? Translation.tr("Smart")
+        : (Wallpapers.themeMode === "dark" ? Translation.tr("Dark") : Translation.tr("Light"))
 
-    toggled: Appearance.m3colors.darkmode
-    icon: "contrast"
-    
+    toggled: Wallpapers.themeMode === "smart" || Wallpapers.themeMode === "dark"
+    icon: Wallpapers.themeMode === "smart"
+        ? "auto_awesome"
+        : (Wallpapers.themeMode === "dark" ? "dark_mode" : "light_mode")
+
     mainAction: () => {
-        if (Appearance.m3colors.darkmode) {
-            Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", "light", "--noswitch"]);
-        } else {
-            Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", "dark", "--noswitch"]);
-        }
+        Wallpapers.cycleThemeMode();
     }
 
-    tooltipText: Translation.tr("Dark Mode")
+    tooltipText: Translation.tr("Theme Mode: Smart / Light / Dark")
 }

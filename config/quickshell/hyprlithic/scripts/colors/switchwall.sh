@@ -371,6 +371,23 @@ switch() {
         fi
     fi
 
+    if [[ -z "$mode_flag" && -f "$SHELL_CONFIG_FILE" ]]; then
+        cfg_theme_mode=$(jq -r '.appearance.themeMode // ""' "$SHELL_CONFIG_FILE")
+        if [[ "$cfg_theme_mode" == "smart" || "$cfg_theme_mode" == "light" || "$cfg_theme_mode" == "dark" ]]; then
+            mode_flag=$([[ "$cfg_theme_mode" == "smart" ]] && echo "auto" || echo "$cfg_theme_mode")
+        elif [[ $(jq -r '.appearance.smartTheme // false' "$SHELL_CONFIG_FILE") == "true" ]]; then
+            mode_flag="auto"
+        fi
+    fi
+
+    if [[ "$mode_flag" == "auto" ]]; then
+        if [[ -n "$imgpath" && -f "$imgpath" ]]; then
+            mode_flag=$(python3 "$SCRIPT_DIR/wallpaper_luminance.py" --single "$imgpath" 2>/dev/null || echo "dark")
+        else
+            mode_flag=""
+        fi
+    fi
+
     if [[ -z "$mode_flag" ]]; then
         current_mode=$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null | tr -d "'")
         if [[ "$current_mode" == "prefer-dark" ]]; then
