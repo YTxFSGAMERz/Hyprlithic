@@ -130,6 +130,11 @@ install_configs() {
     chmod 600 "$HOME/.config/hyprlithic/config.json"
   fi
 
+  # Reload systemd user units if available
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user daemon-reload || true
+  fi
+
   # Reload Hyprland if running
   if command -v hyprctl >/dev/null 2>&1 && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
     hyprctl reload || true
