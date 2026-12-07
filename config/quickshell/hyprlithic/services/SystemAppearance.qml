@@ -30,8 +30,12 @@ Singleton {
 
     function iconPath(name, fallback) {
         void root.iconRevision
+        if (!name) {
+            if (fallback === true) return ""
+            return root.defaultIconPath(fallback || "image-missing")
+        }
         const usesStartupTheme = root.startupIconTheme === "" || root.iconTheme === root.startupIconTheme
-        if (usesStartupTheme || !name || name.startsWith("/") || name.startsWith("file:")) {
+        if (usesStartupTheme || name.startsWith("/") || name.startsWith("file:")) {
             return root.defaultIconPath(name, fallback)
         }
         const themeIcons = root.resolvedIcons[root.iconTheme]

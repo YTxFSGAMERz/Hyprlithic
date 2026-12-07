@@ -21,6 +21,8 @@
   "appearance": {
     "extraBackgroundTint": true,
     "fakeScreenRounding": 1,
+    "smartTheme": true,
+    "themeMode": "smart",
     "fonts": {
       "expressive": "Space Grotesk",
       "iconNerd": "JetBrains Mono NF",
@@ -37,7 +39,7 @@
       "keepGenerated": 6,
       "lightVariant": "",
       "preventBreezeOverride": true,
-      "theme": "Adwaita"
+      "theme": "breeze-dark"
     },
     "palette": {
       "accentColor": "",

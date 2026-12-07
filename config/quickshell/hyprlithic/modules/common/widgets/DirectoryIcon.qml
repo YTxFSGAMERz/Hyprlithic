@@ -30,12 +30,19 @@ Image {
     }
 
     Process {
-        running: !fileModelData.fileIsDir
-        command: ["file", "--mime", "-b", fileModelData.filePath]
+        running: Boolean(root.fileModelData && !root.fileModelData.fileIsDir && root.fileModelData.filePath)
+        command: ["file", "--mime", "-b", root.fileModelData?.filePath ?? ""]
         stdout: StdioCollector {
             onStreamFinished: {
-                const mime = text.split(";")[0].replace("/", "-");
-                root.source = Images.validImageTypes.some(t => mime === `image-${t}`) ? fileModelData.fileUrl : SystemAppearance.iconPath(mime, "image-missing");
+                const raw = (text || "").trim();
+                if (!raw || raw.startsWith("cannot open")) {
+                    root.source = SystemAppearance.iconPath("application-x-zerosize", "image-missing");
+                    return;
+                }
+                const mime = raw.split(";")[0].trim().replace("/", "-");
+                root.source = Images.validImageTypes.some(t => mime === `image-${t}`)
+                    ? root.fileModelData.fileUrl
+                    : SystemAppearance.iconPath(mime, "image-missing");
             }
         }
     }

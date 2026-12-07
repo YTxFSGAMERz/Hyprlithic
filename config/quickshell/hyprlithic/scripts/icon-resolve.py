@@ -108,6 +108,9 @@ def resolve(theme, names):
     result = {}
     for name in names:
         found = ""
+        if not name:
+            result[name] = found
+            continue
         if os.path.isabs(name) and os.path.isfile(name):
             found = name
         else:
