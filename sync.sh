@@ -85,7 +85,7 @@ for rc in .bashrc .zshrc .profile; do
   fi
 done
 
-# 3. ~/.local/bin, themes, icons, and quickshell user state (excluding AI chat logs)
+# 3. ~/.local/bin, themes, icons, and quickshell user state (excluding transient chat history)
 if [ -f "$HOME/.local/bin/config-snapshot" ]; then
   cp -f "$HOME/.local/bin/config-snapshot" "$REPO_DIR/local/bin/config-snapshot"
   chmod +x "$REPO_DIR/local/bin/config-snapshot"
