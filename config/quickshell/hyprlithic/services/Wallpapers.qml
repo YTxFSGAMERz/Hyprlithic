@@ -17,6 +17,10 @@ Singleton {
 
     property string thumbgenScriptPath: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/thumbnails/thumbgen-venv.sh`
     property string generateThumbnailsMagickScriptPath: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/thumbnails/generate-thumbnails-magick.sh`
+    property string luminanceScriptPath: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/colors/wallpaper_luminance.py`
+    property var luminanceMap: ({})
+    readonly property string themeMode: Config.options?.appearance?.themeMode ?? ((Config.options?.appearance?.smartTheme ?? false) ? "smart" : (Appearance.m3colors.darkmode ? "dark" : "light"))
+    onThemeModeChanged: debounceFilterTimer.restart()
     function getCleanDirPath(path) {
         if (!path) return "";
         return FileUtils.trimFileProtocol(path.toString()).replace(/\/+$/, "");
@@ -69,7 +73,8 @@ Singleton {
     }
     
     function openFallbackPicker(darkMode = Appearance.m3colors.darkmode, startDir = "") {
-        const args = [Directories.wallpaperSwitchScriptPath, "--mode", darkMode ? "dark" : "light"];
+        const mode = root.themeMode === "smart" ? "auto" : (darkMode ? "dark" : "light");
+        const args = [Directories.wallpaperSwitchScriptPath, "--mode", mode];
         if (startDir !== "") {
             args.push("--start-dir", startDir);
         }
@@ -80,8 +85,44 @@ Singleton {
         if (!path || path.length === 0) return;
         root.confirmedPath = path;
         root.previewPath = "";
-        Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", darkMode ? "dark" : "light", "--image", path]);
+        const mode = root.themeMode === "smart" ? "auto" : root.themeMode;
+        Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", mode, "--image", path]);
         root.changed()
+    }
+
+    function setThemeMode(mode) {
+        if (!["smart", "light", "dark"].includes(mode)) return;
+        if (Config.options?.appearance) {
+            Config.options.appearance.themeMode = mode;
+            Config.options.appearance.smartTheme = (mode === "smart");
+        }
+        Config.setNestedValue("appearance.themeMode", mode);
+        Config.setNestedValue("appearance.smartTheme", mode === "smart");
+        root.applyFilter();
+
+        const cur = FileUtils.trimFileProtocol(root.confirmedPath || Config.options.background.wallpaperPath || "");
+        if (mode === "smart") {
+            const args = [Directories.wallpaperSwitchScriptPath, "--mode", "auto", "--noswitch"];
+            if (cur.length > 0) args.push("--image", cur);
+            Quickshell.execDetached(args);
+            return;
+        }
+        const curLum = root.luminanceMap[cur];
+        if (curLum && curLum !== mode) {
+            const replacement = root.getRandomWallpaperPath(cur);
+            if (replacement && replacement.length > 0) {
+                root.apply(replacement, mode === "dark");
+                return;
+            }
+        }
+        Quickshell.execDetached([Directories.wallpaperSwitchScriptPath, "--mode", mode, "--noswitch"]);
+    }
+
+    function cycleThemeMode() {
+        const order = ["smart", "light", "dark"];
+        const idx = order.indexOf(root.themeMode);
+        const next = order[(idx + 1) % order.length];
+        root.setThemeMode(next);
     }
 
     Process {
@@ -113,13 +154,9 @@ Singleton {
     }
 
     function randomFromCurrentFolder(darkMode = Appearance.m3colors.darkmode) {
-        const count = wallpaperModel.count > 0 ? wallpaperModel.count : folderModel.count;
-        if (count === 0) return;
-        const randomIndex = Math.floor(Math.random() * count);
-        const item = wallpaperModel.count > 0 ? wallpaperModel.get(randomIndex) : null;
-        const filePath = item ? item.filePath : folderModel.get(randomIndex, "filePath");
+        const filePath = root.getRandomWallpaperPath("");
         print("Randomly selected wallpaper:", filePath);
-        if (filePath) root.select(filePath, darkMode);
+        if (filePath) root.select(filePath, root.themeMode === "dark" || (root.themeMode === "smart" && darkMode));
     }
 
     function getRandomWallpaperPath(excludePath = "") {
@@ -129,6 +166,8 @@ Singleton {
         const candidates = [];
         for (let i = 0; i < count; i++) {
             const item = wallpaperModel.count > 0 ? wallpaperModel.get(i) : null;
+            if (item && item.fileIsDir) continue;
+            if (!item && folderModel.get(i, "fileIsDir")) continue;
             const path = item ? item.filePath : (folderModel.get(i, "filePath") || FileUtils.trimFileProtocol(folderModel.get(i, "fileURL")));
             if (path && path.length && FileUtils.trimFileProtocol(path) !== excludeClean) {
                 candidates.push(path);
@@ -141,29 +180,34 @@ Singleton {
     Process {
         id: validateDirProc
         property string nicePath: ""
-        function setDirectoryIfValid(path) {
+        property bool createIfMissing: false
+        function setDirectoryIfValid(path, createIfMissing = false) {
             validateDirProc.nicePath = FileUtils.trimFileProtocol(path).replace(/\/+$/, "")
             if (/^\/*$/.test(validateDirProc.nicePath)) validateDirProc.nicePath = "/";
+            validateDirProc.createIfMissing = createIfMissing;
             validateDirProc.exec([
                 "bash", "-c",
-                `if [ -d "${validateDirProc.nicePath}" ]; then echo dir; elif [ -f "${validateDirProc.nicePath}" ]; then echo file; else echo invalid; fi`
+                'if [ -d "$1" ]; then echo dir; elif [ -f "$1" ]; then echo file; elif [ "$2" = "1" ]; then mkdir -p "$1" && echo dir || echo invalid; else echo invalid; fi',
+                "--",
+                validateDirProc.nicePath,
+                createIfMissing ? "1" : "0"
             ])
         }
         stdout: StdioCollector {
             onStreamFinished: {
-                    root.directory = Qt.resolvedUrl(validateDirProc.nicePath)
                 const result = text.trim()
                 if (result === "dir") {
+                    root.directory = Qt.resolvedUrl(validateDirProc.nicePath)
                 } else if (result === "file") {
                     root.directory = Qt.resolvedUrl(FileUtils.parentDirectory(validateDirProc.nicePath))
                 } else {
-                    // Ignore
+                    // Ignore invalid path
                 }
             }
         }
     }
-    function setDirectory(path) {
-        validateDirProc.setDirectoryIfValid(path)
+    function setDirectory(path, createIfMissing = false) {
+        validateDirProc.setDirectoryIfValid(path, createIfMissing)
     }
     function navigateUp() {
         folderModel.navigateUp()
@@ -467,9 +511,41 @@ Singleton {
             sorted = sortItems(root.allItems, effectiveMode, savedOrder);
         }
 
+        if (root.themeMode === "dark" || root.themeMode === "light") {
+            sorted = sorted.filter(item => {
+                if (item.fileIsDir) return true;
+                const lum = root.luminanceMap[item.filePath];
+                return !lum || lum === root.themeMode;
+            });
+        }
+
         root.syncModel(sorted);
         root.wallpapers = sorted.filter(item => item.filePath && item.filePath.length).map(item => item.filePath);
         root.resultsUpdated();
+    }
+
+    Process {
+        id: luminanceScanProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const parsed = JSON.parse(text.trim() || "{}");
+                    if (parsed && typeof parsed === "object") {
+                        const merged = Object.assign({}, root.luminanceMap, parsed);
+                        root.luminanceMap = merged;
+                        root.applyFilter();
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    function scanLuminanceForItems(items) {
+        const paths = items.filter(it => !it.fileIsDir && it.filePath && !root.luminanceMap[it.filePath]).map(it => it.filePath);
+        if (paths.length === 0) return;
+        luminanceScanProc.running = false;
+        luminanceScanProc.command = ["python3", root.luminanceScriptPath].concat(paths);
+        luminanceScanProc.running = true;
     }
 
     function rebuildWallpaperModel() {
@@ -493,6 +569,7 @@ Singleton {
         }
         root.allItems = items;
         root.applyFilter();
+        root.scanLuminanceForItems(items);
     }
 
     // Thumbnail generation

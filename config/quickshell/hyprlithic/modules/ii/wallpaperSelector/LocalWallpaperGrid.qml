@@ -563,5 +563,94 @@ Item {
                 radius: Appearance.rounding.screenRounding + 5
             }
         }
+
+        // Empty folder / search state
+        ColumnLayout {
+            anchors.centerIn: parent
+            visible: grid.count === 0
+            spacing: 10
+
+            MaterialSymbol {
+                Layout.alignment: Qt.AlignHCenter
+                text: Wallpapers.searchQuery.length > 0 ? "search_off" : "folder_open"
+                iconSize: 48
+                color: Appearance.colors.colSubtext
+            }
+
+            StyledText {
+                Layout.alignment: Qt.AlignHCenter
+                horizontalAlignment: Text.AlignHCenter
+                text: Wallpapers.searchQuery.length > 0
+                    ? Translation.tr("No matching wallpapers")
+                    : Translation.tr("No wallpapers in this folder")
+                font.pixelSize: Appearance.font.pixelSize.normal
+                color: Appearance.colors.colSubtext
+            }
+
+            StyledText {
+                Layout.alignment: Qt.AlignHCenter
+                horizontalAlignment: Text.AlignHCenter
+                visible: Wallpapers.searchQuery.length === 0
+                text: Wallpapers.effectiveDirectory
+                font.pixelSize: Appearance.font.pixelSize.smaller
+                color: Appearance.colors.colSubtext
+                opacity: 0.75
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 8
+
+                RippleButton {
+                    implicitHeight: 36
+                    buttonRadius: height / 2
+                    colBackground: Appearance.colors.colSecondaryContainer
+                    onClicked: {
+                        if (Wallpapers.searchQuery.length > 0) {
+                            Wallpapers.searchQuery = "";
+                        } else {
+                            Qt.openUrlExternally(Wallpapers.directory);
+                        }
+                    }
+                    contentItem: RowLayout {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        MaterialSymbol {
+                            text: Wallpapers.searchQuery.length > 0 ? "close" : "folder_open"
+                            iconSize: Appearance.font.pixelSize.larger
+                            color: Appearance.colors.colOnSecondaryContainer
+                        }
+                        StyledText {
+                            text: Wallpapers.searchQuery.length > 0
+                                ? Translation.tr("Clear search")
+                                : Translation.tr("Open Folder")
+                            color: Appearance.colors.colOnSecondaryContainer
+                        }
+                    }
+                }
+
+                RippleButton {
+                    implicitHeight: 36
+                    buttonRadius: height / 2
+                    visible: Wallpapers.searchQuery.length === 0
+                        && Wallpapers.effectiveDirectory !== FileUtils.trimFileProtocol(`${Directories.pictures}/Wallpapers`).replace(/\/+$/, "")
+                    colBackground: Appearance.colors.colLayer2
+                    onClicked: Wallpapers.setDirectory(`${Directories.pictures}/Wallpapers`, true)
+                    contentItem: RowLayout {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        MaterialSymbol {
+                            text: "wallpaper"
+                            iconSize: Appearance.font.pixelSize.larger
+                            color: Appearance.colors.colOnLayer2
+                        }
+                        StyledText {
+                            text: Translation.tr("Browse Wallpapers")
+                            color: Appearance.colors.colOnLayer2
+                        }
+                    }
+                }
+            }
+        }
     }
 }
