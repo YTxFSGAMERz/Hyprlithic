@@ -13,6 +13,8 @@ Item {
     property bool enableShadow: true
     property bool glass: false
     property bool glassFullscreen: false
+    property Item glassBlurSource: null
+    property real glassTintOpacity: 0.3
     readonly property bool glassOn: glass && Config.options.background.widgets.glass.enable
     property bool outerShadow: false
     property real padding: 8
@@ -56,10 +58,21 @@ Item {
 
         WindowGlass {
             anchors.fill: parent
-            glassEnabled: root.glass
+            glassEnabled: root.glass && root.glassBlurSource === null
             fullscreenSurface: root.glassFullscreen
             cardRadius: background.radius
             tint: root.colBackground
+        }
+
+        Loader {
+            anchors.fill: parent
+            active: root.glassOn && root.glassBlurSource !== null
+            sourceComponent: FrostedGlass {
+                blurSource: root.glassBlurSource
+                cardRadius: background.radius
+                tint: root.colBackground
+                tintOpacity: root.glassTintOpacity
+            }
         }
 
         // Plain Items don't consume mouse events in QML, so clicks on the

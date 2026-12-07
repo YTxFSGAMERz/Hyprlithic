@@ -26,6 +26,8 @@ Button {
     property bool altLongPressed: false
     property bool border: false
     property bool glass: false
+    property Item glassBlurSource: null
+    property real glassTintOpacity: 0.3
     readonly property bool glassActive: glass && !toggled && (Config.options?.background.widgets.glass.enable ?? false)
     property real borderWidth: 1
     property color colBorder: Config.options.background.widgets.glass.enable
@@ -173,8 +175,20 @@ Button {
 
         WindowGlass {
             anchors.fill: parent
-            glassEnabled: root.glassActive
+            glassEnabled: root.glassActive && root.glassBlurSource === null
+            captureWindows: false
             cardRadius: root.buttonEffectiveRadius
+        }
+
+        Loader {
+            anchors.fill: parent
+            active: root.glassActive && root.glassBlurSource !== null
+            sourceComponent: FrostedGlass {
+                blurSource: root.glassBlurSource
+                cardRadius: root.buttonEffectiveRadius
+                tint: root.colBackground
+                tintOpacity: root.glassTintOpacity
+            }
         }
 
         Item {

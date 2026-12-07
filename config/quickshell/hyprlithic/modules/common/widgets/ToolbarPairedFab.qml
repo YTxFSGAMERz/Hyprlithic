@@ -10,6 +10,8 @@ Item {
     default property alias fabData: fabWidget.data
     property bool enableShadow: true
     property alias glass: fabWidget.glass
+    property alias glassBlurSource: fabWidget.glassBlurSource
+    property alias glassTintOpacity: fabWidget.glassTintOpacity
 
     implicitWidth: fabWidget.implicitWidth
     implicitHeight: fabWidget.implicitHeight

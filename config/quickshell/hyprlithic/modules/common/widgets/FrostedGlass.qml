@@ -29,6 +29,19 @@ Item {
     property real trackX: 0
     property real trackY: 0
     property bool hideSource: false
+    property int _geomTick: 0
+
+    readonly property var _ancestorGeom: {
+        if (!blurSource) return []
+        const sig = [blurSource.x, blurSource.y, blurSource.width, blurSource.height]
+        for (let it = root; it && it !== blurSource; it = it.parent) {
+            sig.push(it.x, it.y, it.width, it.height)
+        }
+        return sig
+    }
+    on_AncestorGeomChanged: _geomTick++
+    onBlurSourceChanged: _geomTick++
+    Component.onCompleted: Qt.callLater(() => _geomTick++)
 
     ShaderEffectSource {
         id: capture
@@ -36,6 +49,7 @@ Item {
         sourceRect: {
             var _fx = root.trackX
             var _fy = root.trackY
+            var _gt = root._geomTick
             if (!root.blurSource) return Qt.rect(0, 0, 0, 0)
             var pt = root.mapToItem(root.blurSource, 0, 0)
             return Qt.rect(pt.x, pt.y, root.width, root.height)

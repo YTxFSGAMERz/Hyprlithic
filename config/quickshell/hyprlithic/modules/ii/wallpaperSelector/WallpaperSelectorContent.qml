@@ -162,11 +162,14 @@ MouseArea {
 
     Rectangle {
         id: wallpaperGridBackground
+        readonly property bool glassOn: Config.options.background.widgets.glass.enable
+        readonly property color baseBgColor: ColorSchemes.current !== "" ? Qt.rgba(Appearance.colors.colUiBackground.r, Appearance.colors.colUiBackground.g, Appearance.colors.colUiBackground.b, 1) : Appearance.colors.colUiBackground
         WindowGlass {
             anchors.fill: parent
-            glassEnabled: (parent?.color.a ?? 0) > 0
+            glassEnabled: wallpaperGridBackground.glassOn
             cardRadius: parent?.radius ?? 0
-            tint: parent?.color ?? 'transparent'
+            tint: wallpaperGridBackground.baseBgColor
+            tintStrength: 0.3
         }
         anchors {
             fill: parent
@@ -175,7 +178,7 @@ MouseArea {
         focus: true
         border.width: 1
         border.color: Appearance.colors.colLayer0Border
-        color: ColorSchemes.current !== "" ? Qt.rgba(Appearance.colors.colUiBackground.r, Appearance.colors.colUiBackground.g, Appearance.colors.colUiBackground.b, 1) : Appearance.colors.colUiBackground
+        color: wallpaperGridBackground.glassOn ? "transparent" : wallpaperGridBackground.baseBgColor
         radius: Appearance.rounding.screenRounding + 5
 
         implicitWidth: gridColumnLayout.implicitWidth
@@ -195,9 +198,9 @@ MouseArea {
             StyledImage {
                 id: wallpaperBgImage
                 anchors.fill: parent
-                visible: Config.options.wallpaperSelector.showBlurBackground
+                visible: Config.options.wallpaperSelector.showBlurBackground && !wallpaperGridBackground.glassOn
                 fillMode: Image.PreserveAspectCrop
-                source: Config.options.wallpaperSelector.showBlurBackground ? Config.options.background.wallpaperPath : ""
+                source: visible ? Config.options.background.wallpaperPath : ""
                 // Only shown under a radius 48 blur, so a small decode looks the same
                 // and stays small enough for the pixmap cache to keep it between openings
                 sourceSize: Qt.size(480, 480)
@@ -214,7 +217,7 @@ MouseArea {
             FastBlur {
                 anchors.fill: parent
                 z: 0
-                visible: Config.options.wallpaperSelector.showBlurBackground
+                visible: Config.options.wallpaperSelector.showBlurBackground && !wallpaperGridBackground.glassOn
                 source: wallpaperBgImage
                 radius: 48
                 layer.enabled: visible
@@ -272,9 +275,10 @@ MouseArea {
                     Toolbar {
                         anchors.centerIn: parent
                         visible: root.source !== "blapples" && root.source !== "naive" && root.source !== "wallhaven"
-                        colBackground: Appearance.colors.colLayer1
+                        colBackground: wallpaperGridBackground.glassOn
+                            ? ColorUtils.transparentize(Appearance.colors.colLayer1, 0.45)
+                            : Appearance.colors.colLayer1
                         outerShadow: true
-                        glass: true
 
                         Loader {
                             active: root.source === "local"
@@ -385,7 +389,9 @@ MouseArea {
 
                         StyledComboBox {
                             id: sourceCombo
-                            glass: true
+                            colBackground: wallpaperGridBackground.glassOn
+                                ? ColorUtils.transparentize(Appearance.colors.colLayer1, 0.45)
+                                : Appearance.colors.colLayer1
                             implicitWidth: 120
                             model: [
                                 { value: "local",     displayName: Translation.tr("Local") },
@@ -407,8 +413,9 @@ MouseArea {
                             implicitHeight: 36
                             buttonRadius: height / 2
                             toggled: root.toolbarVisible
-                            glass: true
-                            colBackground: Appearance.colors.colSecondaryContainer
+                            colBackground: wallpaperGridBackground.glassOn
+                                ? ColorUtils.transparentize(Appearance.colors.colSecondaryContainer, 0.45)
+                                : Appearance.colors.colSecondaryContainer
                             onClicked: {
                                 if (Config.options.wallpaperSelector.showSearchbar) {
                                     Config.options.wallpaperSelector.showSearchbar = false
@@ -506,9 +513,20 @@ MouseArea {
                             id: sortMenuBackground
                             anchors.fill: parent
                             radius: Appearance.rounding.normal
-                            color: Appearance.m3colors.m3surfaceContainer
+                            color: wallpaperGridBackground.glassOn ? "transparent" : Appearance.m3colors.m3surfaceContainer
                             border.width: 1
                             border.color: Appearance.colors.colLayer0Border
+
+                            Loader {
+                                anchors.fill: parent
+                                active: wallpaperGridBackground.glassOn
+                                sourceComponent: FrostedGlass {
+                                    blurSource: gridLoader
+                                    cardRadius: sortMenuBackground.radius
+                                    tint: Appearance.m3colors.m3surfaceContainer
+                                    tintOpacity: 0.45
+                                }
+                            }
 
                             ColumnLayout {
                                 id: sortMenuContent
@@ -589,17 +607,14 @@ MouseArea {
                         anchors {
                             bottom: parent.bottom
                             horizontalCenter: parent.horizontalCenter
-                            bottomMargin: 8
+                            bottomMargin: root.toolbarVisible ? 8 : -12
+                            Behavior on bottomMargin {
+                                NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
+                            }
                         }
                         spacing: 6
                         z: root.toolbarVisible ? 2 : -1
                         opacity: root.toolbarVisible ? 1 : 0
-                        transform: Translate {
-                            y: root.toolbarVisible ? 0 : 20
-                            Behavior on y {
-                                NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
-                            }
-                        }
                         Behavior on opacity {
                             NumberAnimation { duration: 250; easing.type: Easing.OutCubic }
                         }
@@ -609,6 +624,8 @@ MouseArea {
                             visible: active
                             sourceComponent: Toolbar {
                                 glass: true
+                                glassBlurSource: gridLoader
+                                glassTintOpacity: 0.55
                                 IconToolbarButton {
                                     implicitWidth: height
                                     onClicked: {
@@ -699,6 +716,8 @@ MouseArea {
                             visible: active
                             sourceComponent: Toolbar {
                                 glass: true
+                                glassBlurSource: gridLoader
+                                glassTintOpacity: 0.55
                                 ToolbarTextField {
                                     id: onlineSearchField
                                     Component.onCompleted: {
@@ -739,6 +758,8 @@ MouseArea {
                             visible: active
                             sourceComponent: Toolbar {
                                 glass: true
+                                glassBlurSource: gridLoader
+                                glassTintOpacity: 0.55
                                 id: wallhavenToolbar
 
                                 property bool _searchFieldReady: false
@@ -859,6 +880,8 @@ MouseArea {
                         ToolbarPairedFab {
                             iconText: "close"
                             glass: true
+                            glassBlurSource: gridLoader
+                            glassTintOpacity: 0.55
                             onClicked: {
                                 Wallpapers.stopPreview();
                                 GlobalStates.wallpaperSelectorOpen = false;
