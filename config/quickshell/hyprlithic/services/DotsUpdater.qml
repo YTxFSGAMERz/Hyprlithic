@@ -20,21 +20,34 @@ Singleton {
         const updateScript = `
             set -e
             REPO="$HOME/Documents/GitHub/Hyprlithic"
+            restart_shell() {
+                if command -v systemctl >/dev/null 2>&1; then
+                    systemctl --user daemon-reload || true
+                    systemctl --user reset-failed hyprlithic-shell.service 2>/dev/null || true
+                    systemctl --user start hyprlithic-shell.service || true
+                else
+                    setsid qs -c hyprlithic >/tmp/qs.log 2>&1 < /dev/null &
+                fi
+            }
+            trap restart_shell EXIT
+
+            if command -v systemctl >/dev/null 2>&1; then
+                systemctl --user stop hyprlithic-shell.service 2>/dev/null || true
+            fi
+
             if [ -d "$REPO/.git" ]; then
-                git -C "$REPO" pull --ff-only
+                git -C "$REPO" pull --rebase --autostash
             else
                 mkdir -p "$(dirname "$REPO")"
                 git clone https://github.com/YTxFSGAMERz/Hyprlithic.git "$REPO"
             fi
             "$REPO/install.sh" --configs
-
-            killall qs 2>/dev/null || true
-            sleep 0.5
-            setsid qs -c hyprlithic >/tmp/qs.log 2>&1 < /dev/null &
-            disown
         `
 
-        Quickshell.execDetached(["kitty", "--hold", "bash", "-c", updateScript])
+        Quickshell.execDetached([
+            "systemd-run", "--user", "--scope", "--quiet",
+            "kitty", "--hold", "bash", "-c", updateScript
+        ])
         Qt.callLater(() => GlobalStates.settingsOpen = false)
     }
 }
