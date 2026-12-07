@@ -1,0 +1,11 @@
+[Default Applications]
+inode/directory=org.gnome.Nautilus.desktop
+x-scheme-handler/terminal=kitty.desktop
+x-scheme-handler/gopeed=com.gopeed.Gopeed.desktop
+x-scheme-handler/magnet=com.gopeed.Gopeed.desktop
+application/x-bittorrent=com.gopeed.Gopeed.desktop
+application/x-msdownload=wine.desktop
+
+[Added Associations]
+inode/directory=org.gnome.Nautilus.desktop;
+application/x-msdownload=wine.desktop;

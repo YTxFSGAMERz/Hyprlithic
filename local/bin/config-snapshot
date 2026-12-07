@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SNAP_DIR="$HOME/Backups/config-snapshots"
+mkdir -p "$SNAP_DIR"
+
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") <command> [args]
+
+Commands:
+  save [label]        Save a compressed snapshot of configs & settings
+  list                List available snapshots
+  restore <file>      Restore user configs & dconf from a snapshot
+  prune [keep=10]     Keep only the newest N snapshots
+EOF
+}
+
+cmd="${1:-help}"
+shift || true
+
+case "$cmd" in
+  save)
+    label="${1:-}"
+    ts="$(date '+%Y-%m-%d_%H-%M-%S')"
+    if [ -n "$label" ]; then
+      safe_label="$(echo "$label" | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//;s/-$//')"
+      name="${ts}_${safe_label}.tar.zst"
+    else
+      name="${ts}.tar.zst"
+    fi
+    out="$SNAP_DIR/$name"
+    staging="$(mktemp -d)"
+    trap 'rm -rf "$staging"' EXIT
+
+    # Metadata: dconf settings + installed package list (tiny text files)
+    mkdir -p "$staging/meta"
+    dconf dump / > "$staging/meta/dconf-settings.ini" 2>/dev/null || true
+    dpkg-query -f '${binary:Package}\n' -W | sort > "$staging/meta/packages.txt" 2>/dev/null || true
+
+    # System config snippets (apt repos, keyrings, kernel modules)
+    mkdir -p "$staging/etc"
+    for etc_sub in apt/sources.list.d apt/keyrings modules-load.d; do
+      if [ -e "/etc/$etc_sub" ]; then
+        mkdir -p "$staging/etc/$(dirname "$etc_sub")"
+        cp -rL "/etc/$etc_sub" "$staging/etc/$(dirname "$etc_sub")/" 2>/dev/null || true
+      fi
+    done
+
+    # User configs & state (excluding heavy caches and old backups)
+    tar --zstd -cf "$out" \
+      --exclude='.config/Antigravity/Cache*' \
+      --exclude='.config/Antigravity/CachedData' \
+      --exclude='.config/Antigravity/GPUCache' \
+      --exclude='.config/Antigravity/Service Worker' \
+      --exclude='.config/backup_*' \
+      --exclude='*/Cache*' \
+      --exclude='*/Code Cache*' \
+      --exclude='*/GPUCache*' \
+      --exclude='.local/state/quickshell/.venv' \
+      -C "$HOME" \
+      $( [ -d "$HOME/.config" ] && echo ".config" ) \
+      $( [ -d "$HOME/.local/share/themes" ] && echo ".local/share/themes" ) \
+      $( [ -d "$HOME/.local/share/icons" ] && echo ".local/share/icons" ) \
+      $( [ -d "$HOME/.local/state/quickshell/user" ] && echo ".local/state/quickshell/user" ) \
+      $( [ -f "$HOME/.local/state/quickshell/.firstrun" ] && echo ".local/state/quickshell/.firstrun" ) \
+      $( [ -f "$HOME/.zshrc" ] && echo ".zshrc" ) \
+      $( [ -f "$HOME/.bashrc" ] && echo ".bashrc" ) \
+      -C "$staging" meta etc
+
+    echo "Saved snapshot: $out ($(du -h "$out" | cut -f1))"
+    ;;
+
+  list)
+    ls -lht "$SNAP_DIR"/*.tar.zst 2>/dev/null || echo "No snapshots in $SNAP_DIR"
+    ;;
+
+  restore)
+    target="${1:-}"
+    if [ -z "$target" ]; then
+      echo "Error: specify snapshot filename or path" >&2
+      exit 1
+    fi
+    if [ ! -f "$target" ] && [ -f "$SNAP_DIR/$target" ]; then
+      target="$SNAP_DIR/$target"
+    fi
+    if [ ! -f "$target" ]; then
+      echo "Error: snapshot not found: $target" >&2
+      exit 1
+    fi
+
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    tar --zstd -xf "$target" -C "$tmp"
+
+    for dir in .config .local; do
+      if [ -d "$tmp/$dir" ]; then
+        rsync -a "$tmp/$dir/" "$HOME/$dir/"
+      fi
+    done
+    for rc in .zshrc .bashrc; do
+      if [ -f "$tmp/$rc" ]; then
+        cp -f "$tmp/$rc" "$HOME/$rc"
+      fi
+    done
+    if [ -s "$tmp/meta/dconf-settings.ini" ]; then
+      dconf load / < "$tmp/meta/dconf-settings.ini" || true
+    fi
+
+    echo "Restored user configs & dconf from: $target"
+    echo "Optional system /etc configs were extracted to: $tmp (not overwritten automatically)."
+    ;;
+
+  prune)
+    keep="${1:-10}"
+    ls -1t "$SNAP_DIR"/*.tar.zst 2>/dev/null | tail -n +"$((keep + 1))" | xargs -r rm -v
+    ;;
+
+  *)
+    usage
+    ;;
+esac
