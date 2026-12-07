@@ -37,6 +37,7 @@ Rectangle {
     children: [WindowGlass {
         anchors.fill: parent
         glassEnabled: root.glass && root.color.a > 0
+        captureWindows: false
         cardRadius: root.radius
         tint: root.color
     }, RowLayout {

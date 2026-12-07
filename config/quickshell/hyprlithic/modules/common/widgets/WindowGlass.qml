@@ -17,6 +17,7 @@ Item {
     property real bottomLeftRadius: cardRadius
     property color tint: "transparent"
     property bool glassEnabled: true
+    property bool captureWindows: true
     property bool fullscreenSurface: false
     property real tintStrength: 0
     property real flareLeft: 0
@@ -188,7 +189,7 @@ Item {
 
     readonly property var hyprMonitor: scr ? Hyprland.monitorFor(scr) : null
     readonly property var visibleWindows: {
-        if (!tracking || fullscreenSurface || !scr) return []
+        if (!captureWindows || !tracking || fullscreenSurface || !scr || !scr.name) return []
         const mon = floatMonitor
         const activeWs = hyprMonitor?.activeWorkspace?.id ?? mon?.activeWorkspace?.id
         if (activeWs === undefined) return []
@@ -234,7 +235,7 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: root.live && !!root.scr && root.wallpaper !== ""
+        active: root.tracking && root.visible && root.width > 0 && root.height > 0 && !!root.scr && root.wallpaper !== ""
 
         sourceComponent: Item {
             Item {
@@ -262,8 +263,9 @@ Item {
                         y: modelData.y
                         width: modelData.w
                         height: modelData.h
+                        visible: width > 0 && height > 0
                         captureSource: modelData.toplevel
-                        live: root.tracking
+                        live: root.tracking && !!root.scr && !!modelData.toplevel
                     }
                 }
             }

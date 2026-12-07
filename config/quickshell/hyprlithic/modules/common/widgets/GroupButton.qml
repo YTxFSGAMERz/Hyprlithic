@@ -134,6 +134,7 @@ Button {
         WindowGlass {
             anchors.fill: parent
             glassEnabled: root.glassActive
+            captureWindows: false
             cardRadius: Math.min(root.leftRadius, root.rightRadius)
         }
 
