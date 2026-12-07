@@ -1,0 +1,8 @@
+antigravity --classic
+antigravity-cli
+claudeai-desktop
+claude-code
+firefox
+rustscan
+telegram-desktop
+thunderbird
