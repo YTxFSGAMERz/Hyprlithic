@@ -13,6 +13,7 @@ Item {
     property bool enableShadow: true
     property bool glass: false
     property bool glassFullscreen: false
+    property bool glassCaptureWindows: false
     property Item glassBlurSource: null
     property real glassTintOpacity: 0.3
     readonly property bool glassOn: glass && Config.options.background.widgets.glass.enable
@@ -60,6 +61,7 @@ Item {
             anchors.fill: parent
             glassEnabled: root.glass && root.glassBlurSource === null
             fullscreenSurface: root.glassFullscreen
+            captureWindows: root.glassCaptureWindows
             cardRadius: background.radius
             tint: root.colBackground
         }

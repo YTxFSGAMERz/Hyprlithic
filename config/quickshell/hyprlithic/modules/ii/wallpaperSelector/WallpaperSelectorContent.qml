@@ -164,12 +164,65 @@ MouseArea {
         id: wallpaperGridBackground
         readonly property bool glassOn: Config.options.background.widgets.glass.enable
         readonly property color baseBgColor: ColorSchemes.current !== "" ? Qt.rgba(Appearance.colors.colUiBackground.r, Appearance.colors.colUiBackground.g, Appearance.colors.colUiBackground.b, 1) : Appearance.colors.colUiBackground
-        WindowGlass {
+        Item {
+            id: backdropHost
             anchors.fill: parent
-            glassEnabled: wallpaperGridBackground.glassOn
-            cardRadius: parent?.radius ?? 0
-            tint: wallpaperGridBackground.baseBgColor
-            tintStrength: 0.3
+            z: 0
+
+            WindowGlass {
+                anchors.fill: parent
+                glassEnabled: wallpaperGridBackground.glassOn
+                captureWindows: false
+                cardRadius: wallpaperGridBackground.radius
+                tint: wallpaperGridBackground.baseBgColor
+                tintStrength: 0.3
+            }
+
+            Item {
+                anchors { fill: parent; margins: 8 }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: wallpaperGridBackground.radius - 4
+                    color: ColorSchemes.current !== "" ? wallpaperGridBackground.color : Appearance.colors.colLayer2
+                    visible: !Config.options.wallpaperSelector.showBlurBackground && !Config.options.background.widgets.glass.enable
+                }
+
+                StyledImage {
+                    id: wallpaperBgImage
+                    anchors.fill: parent
+                    visible: Config.options.wallpaperSelector.showBlurBackground && !wallpaperGridBackground.glassOn
+                    fillMode: Image.PreserveAspectCrop
+                    source: visible ? Config.options.background.wallpaperPath : ""
+                    // Only shown under a radius 48 blur, so a small decode looks the same
+                    // and stays small enough for the pixmap cache to keep it between openings
+                    sourceSize: Qt.size(480, 480)
+                    layer.enabled: true
+                    layer.effect: OpacityMask {
+                        maskSource: Rectangle {
+                            width: wallpaperGridBackground.width - 16
+                            height: wallpaperGridBackground.height - 16
+                            radius: wallpaperGridBackground.radius - 4
+                        }
+                    }
+                }
+
+                FastBlur {
+                    anchors.fill: parent
+                    z: 0
+                    visible: Config.options.wallpaperSelector.showBlurBackground && !wallpaperGridBackground.glassOn
+                    source: wallpaperBgImage
+                    radius: 48
+                    layer.enabled: visible
+                    layer.effect: OpacityMask {
+                        maskSource: Rectangle {
+                            width: wallpaperGridBackground.width - 16
+                            height: wallpaperGridBackground.height - 16
+                            radius: wallpaperGridBackground.radius - 4
+                        }
+                    }
+                }
+            }
         }
         anchors {
             fill: parent
@@ -183,53 +236,6 @@ MouseArea {
 
         implicitWidth: gridColumnLayout.implicitWidth
         implicitHeight: gridColumnLayout.implicitHeight
-
-        Item {
-            anchors { fill: parent; margins: 8 }
-            z: 0
-
-            Rectangle {
-                anchors.fill: parent
-                radius: wallpaperGridBackground.radius - 4
-                color: ColorSchemes.current !== "" ? wallpaperGridBackground.color : Appearance.colors.colLayer2
-                visible: !Config.options.wallpaperSelector.showBlurBackground && !Config.options.background.widgets.glass.enable
-            }
-
-            StyledImage {
-                id: wallpaperBgImage
-                anchors.fill: parent
-                visible: Config.options.wallpaperSelector.showBlurBackground && !wallpaperGridBackground.glassOn
-                fillMode: Image.PreserveAspectCrop
-                source: visible ? Config.options.background.wallpaperPath : ""
-                // Only shown under a radius 48 blur, so a small decode looks the same
-                // and stays small enough for the pixmap cache to keep it between openings
-                sourceSize: Qt.size(480, 480)
-                layer.enabled: true
-                layer.effect: OpacityMask {
-                    maskSource: Rectangle {
-                        width: wallpaperGridBackground.width - 16
-                        height: wallpaperGridBackground.height - 16
-                        radius: wallpaperGridBackground.radius - 4
-                    }
-                }
-            }
-
-            FastBlur {
-                anchors.fill: parent
-                z: 0
-                visible: Config.options.wallpaperSelector.showBlurBackground && !wallpaperGridBackground.glassOn
-                source: wallpaperBgImage
-                radius: 48
-                layer.enabled: visible
-                layer.effect: OpacityMask {
-                    maskSource: Rectangle {
-                        width: wallpaperGridBackground.width - 16
-                        height: wallpaperGridBackground.height - 16
-                        radius: wallpaperGridBackground.radius - 4
-                    }
-                }
-            }
-        }
 
         RowLayout {
             id: mainLayout
@@ -274,6 +280,7 @@ MouseArea {
 
                     Toolbar {
                         anchors.centerIn: parent
+                        glass: true
                         visible: root.source !== "blapples" && root.source !== "naive" && root.source !== "wallhaven"
                         colBackground: wallpaperGridBackground.glassOn
                             ? ColorUtils.transparentize(Appearance.colors.colLayer1, 0.45)
@@ -290,14 +297,20 @@ MouseArea {
                                     delegate: RippleButton {
                                         id: dirBtn
                                         required property var modelData
+                                        readonly property string cleanPath: FileUtils.trimFileProtocol(modelData.path).replace(/\/+$/, "")
                                         implicitHeight: 38
                                         buttonRadius: height / 2
                                         visible: modelData.alwaysVisible
-                                        toggled: Wallpapers.directory === Qt.resolvedUrl(modelData.path)
+                                        toggled: Wallpapers.effectiveDirectory === cleanPath
                                         colBackgroundToggled: Appearance.colors.colSecondaryContainer
                                         colBackgroundToggledHover: Appearance.colors.colSecondaryContainerHover
                                         colRippleToggled: Appearance.colors.colSecondaryContainerActive
-                                        onClicked: Wallpapers.setDirectory(modelData.path)
+                                        onClicked: Wallpapers.setDirectory(modelData.path, true)
+                                        StyledToolTip {
+                                            text: dirBtn.toggled
+                                                ? `${dirBtn.cleanPath} (${Wallpapers.wallpapers.length})`
+                                                : dirBtn.cleanPath
+                                        }
                                         contentItem: RowLayout {
                                             anchors.fill: parent
                                             anchors.leftMargin: 12
@@ -389,6 +402,8 @@ MouseArea {
 
                         StyledComboBox {
                             id: sourceCombo
+                            glass: true
+                            popupBlurSource: gridBackdrop
                             colBackground: wallpaperGridBackground.glassOn
                                 ? ColorUtils.transparentize(Appearance.colors.colLayer1, 0.45)
                                 : Appearance.colors.colLayer1
@@ -412,6 +427,7 @@ MouseArea {
                             implicitWidth: 36
                             implicitHeight: 36
                             buttonRadius: height / 2
+                            glass: true
                             toggled: root.toolbarVisible
                             colBackground: wallpaperGridBackground.glassOn
                                 ? ColorUtils.transparentize(Appearance.colors.colSecondaryContainer, 0.45)
@@ -444,12 +460,28 @@ MouseArea {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
 
-                    Loader {
-                        id: gridLoader
+                    Item {
+                        id: gridBackdrop
                         anchors.fill: parent
-                        sourceComponent: root.source === "local" ? localGridComponent
-                            : root.source === "wallhaven" ? wallhavenGridComponent
-                            : onlineGridComponent
+
+                        ShaderEffectSource {
+                            anchors.fill: parent
+                            visible: gridBackdrop.width > 0 && gridBackdrop.height > 0
+                            sourceItem: backdropHost
+                            sourceRect: {
+                                const pt = gridBackdrop.mapToItem(backdropHost, 0, 0);
+                                return Qt.rect(pt.x, pt.y, gridBackdrop.width, gridBackdrop.height);
+                            }
+                            live: true
+                        }
+
+                        Loader {
+                            id: gridLoader
+                            anchors.fill: parent
+                            sourceComponent: root.source === "local" ? localGridComponent
+                                : root.source === "wallhaven" ? wallhavenGridComponent
+                                : onlineGridComponent
+                        }
                     }
 
                     Component {
@@ -624,8 +656,8 @@ MouseArea {
                             visible: active
                             sourceComponent: Toolbar {
                                 glass: true
-                                glassBlurSource: gridLoader
-                                glassTintOpacity: 0.55
+                                glassBlurSource: gridBackdrop
+                                glassTintOpacity: 0.06
                                 IconToolbarButton {
                                     implicitWidth: height
                                     onClicked: {
@@ -652,12 +684,16 @@ MouseArea {
                                 }
                                 IconToolbarButton {
                                     implicitWidth: height
-                                    onClicked: root.useDarkMode = !root.useDarkMode
-                                    text: root.useDarkMode ? "dark_mode" : "light_mode"
+                                    onClicked: Wallpapers.cycleThemeMode()
+                                    text: Wallpapers.themeMode === "smart"
+                                        ? "auto_awesome"
+                                        : (Wallpapers.themeMode === "dark" ? "dark_mode" : "light_mode")
                                     StyledToolTip {
-                                        text: root.useDarkMode
-                                            ? Translation.tr("Switch to light mode")
-                                            : Translation.tr("Switch to dark mode")
+                                        text: Wallpapers.themeMode === "smart"
+                                            ? Translation.tr("Theme: Smart (all wallpapers) — click for Light")
+                                            : (Wallpapers.themeMode === "light"
+                                                ? Translation.tr("Theme: Light (light wallpapers) — click for Dark")
+                                                : Translation.tr("Theme: Dark (dark wallpapers) — click for Smart"))
                                     }
                                 }
                                 IconToolbarButton {
@@ -679,6 +715,9 @@ MouseArea {
                                 }
                                 ToolbarTextField {
                                     id: filterField
+                                    colBackground: Config.options.background.widgets.glass.enable
+                                        ? ColorUtils.transparentize(Appearance.colors.colLayer1, 0.75)
+                                        : Appearance.colors.colLayer1
                                     Component.onCompleted: {
                                         root.activeFilterField = filterField
                                         Wallpapers.searchQuery = text
@@ -716,10 +755,13 @@ MouseArea {
                             visible: active
                             sourceComponent: Toolbar {
                                 glass: true
-                                glassBlurSource: gridLoader
-                                glassTintOpacity: 0.55
+                                glassBlurSource: gridBackdrop
+                                glassTintOpacity: 0.06
                                 ToolbarTextField {
                                     id: onlineSearchField
+                                    colBackground: Config.options.background.widgets.glass.enable
+                                        ? ColorUtils.transparentize(Appearance.colors.colLayer1, 0.75)
+                                        : Appearance.colors.colLayer1
                                     Component.onCompleted: {
                                         root.activeFilterField = onlineSearchField
                                         OnlineWallpapers.query = text
@@ -758,8 +800,8 @@ MouseArea {
                             visible: active
                             sourceComponent: Toolbar {
                                 glass: true
-                                glassBlurSource: gridLoader
-                                glassTintOpacity: 0.55
+                                glassBlurSource: gridBackdrop
+                                glassTintOpacity: 0.06
                                 id: wallhavenToolbar
 
                                 property bool _searchFieldReady: false
@@ -859,10 +901,16 @@ MouseArea {
 
                                 IconToolbarButton {
                                     implicitWidth: height
-                                    text: root.useDarkMode ? "dark_mode" : "light_mode"
-                                    onClicked: root.useDarkMode = !root.useDarkMode
+                                    text: Wallpapers.themeMode === "smart"
+                                        ? "auto_awesome"
+                                        : (Wallpapers.themeMode === "dark" ? "dark_mode" : "light_mode")
+                                    onClicked: Wallpapers.cycleThemeMode()
                                     StyledToolTip {
-                                        text: Translation.tr("Toggle light/dark mode for applied wallpaper")
+                                        text: Wallpapers.themeMode === "smart"
+                                            ? Translation.tr("Theme: Smart — click for Light")
+                                            : (Wallpapers.themeMode === "light"
+                                                ? Translation.tr("Theme: Light — click for Dark")
+                                                : Translation.tr("Theme: Dark — click for Smart"))
                                     }
                                 }
 
@@ -880,8 +928,6 @@ MouseArea {
                         ToolbarPairedFab {
                             iconText: "close"
                             glass: true
-                            glassBlurSource: gridLoader
-                            glassTintOpacity: 0.55
                             onClicked: {
                                 Wallpapers.stopPreview();
                                 GlobalStates.wallpaperSelectorOpen = false;

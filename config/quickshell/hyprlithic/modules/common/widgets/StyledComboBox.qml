@@ -13,6 +13,8 @@ ComboBox {
     property string buttonIcon: ""
     property real buttonRadius: height / 2
     property bool glass: false
+    property Item popupBlurSource: null
+    property real popupGlassTintOpacity: 0.12
     readonly property bool glassActive: glass && (Config.options?.background.widgets.glass.enable ?? false)
     property color colBackground: Appearance.colors.colSecondaryContainer
     property color colBackgroundHover: Appearance.colors.colSecondaryContainerHover
@@ -28,6 +30,7 @@ ComboBox {
         WindowGlass {
             anchors.fill: parent
             glassEnabled: root.glassActive
+            captureWindows: false
             cardRadius: root.buttonRadius
         }
 
@@ -102,12 +105,12 @@ ComboBox {
         required property int index
         property color color: {
             if (root.currentIndex === itemDelegate.index) {
-                if (itemDelegate.down) return Appearance.colors.colSecondaryContainerActive;
-                if (itemDelegate.hovered) return Appearance.colors.colSecondaryContainerHover;
-                return Appearance.colors.colSecondaryContainer;
+                if (itemDelegate.down) return root.glassActive ? ColorUtils.transparentize(Appearance.colors.colSecondaryContainerActive, 0.25) : Appearance.colors.colSecondaryContainerActive;
+                if (itemDelegate.hovered) return root.glassActive ? ColorUtils.transparentize(Appearance.colors.colSecondaryContainerHover, 0.25) : Appearance.colors.colSecondaryContainerHover;
+                return root.glassActive ? ColorUtils.transparentize(Appearance.colors.colSecondaryContainer, 0.35) : Appearance.colors.colSecondaryContainer;
             } else {
-                if (itemDelegate.down) return Appearance.colors.colLayer3Active;
-                if (itemDelegate.hovered) return Appearance.colors.colLayer3Hover;
+                if (itemDelegate.down) return root.glassActive ? ColorUtils.transparentize(Appearance.colors.colLayer3Active, 0.45) : Appearance.colors.colLayer3Active;
+                if (itemDelegate.hovered) return root.glassActive ? ColorUtils.transparentize(Appearance.colors.colLayer3Hover, 0.45) : Appearance.colors.colLayer3Hover;
                 return ColorUtils.transparentize(Appearance.colors.colLayer3);
             }
         }
@@ -200,7 +203,27 @@ ComboBox {
                 id: popupBackground
                 anchors.fill: parent
                 radius: Appearance.rounding.normal
-                color: Appearance.m3colors.m3surfaceContainerHigh
+                color: root.glassActive ? "transparent" : Appearance.m3colors.m3surfaceContainerHigh
+                border.width: root.glassActive ? 1 : 0
+                border.color: ColorUtils.transparentize(Appearance.colors.colOutlineVariant, 0.55)
+
+                WindowGlass {
+                    anchors.fill: parent
+                    glassEnabled: root.glassActive && root.popupBlurSource === null
+                    captureWindows: false
+                    cardRadius: popupBackground.radius
+                }
+
+                Loader {
+                    anchors.fill: parent
+                    active: root.glassActive && root.popupBlurSource !== null
+                    sourceComponent: FrostedGlass {
+                        blurSource: root.popupBlurSource
+                        cardRadius: popupBackground.radius
+                        tint: Appearance.m3colors.m3surfaceContainerHigh
+                        tintOpacity: root.popupGlassTintOpacity
+                    }
+                }
             }
         }
 
