@@ -21,5 +21,5 @@ QuickToggleModel {
         Wallpapers.cycleThemeMode();
     }
 
-    tooltipText: Translation.tr("Theme Mode: Smart / Light / Dark")
+    tooltipText: Translation.tr("Theme Mode: Smart (Colorful) / Light / Dark")
 }

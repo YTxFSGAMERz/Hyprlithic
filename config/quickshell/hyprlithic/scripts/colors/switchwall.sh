@@ -71,7 +71,8 @@ handle_kde_material_you_colors() {
     # kde-material-you-colors rewrites the KDE icon theme from its own config.
     # Re-assert the managed theme after the wrapper, but only when the user
     # enabled the override (the manager enforces that policy).
-    apply_icon_override_safety_net "$mode_flag"
+    local icon_mode="${1:-$mode_flag}"
+    apply_icon_override_safety_net "$icon_mode"
 }
 
 pre_process() {
@@ -108,12 +109,13 @@ post_process() {
     local screen_height="$2"
     local wallpaper_path="$3"
     local colors_lock_flag="$4"
+    local icon_mode="${5:-$mode_flag}"
 
     if [[ -n "$colors_lock_flag" ]]; then
         return
     fi
 
-    handle_kde_material_you_colors &
+    handle_kde_material_you_colors "$icon_mode" &
     "$SCRIPT_DIR/code/material-code-set-color.sh" &
 }
 
@@ -380,11 +382,21 @@ switch() {
         fi
     fi
 
+    local smart_mode=""
+    local smart_source_img="$imgpath"
+    if [[ -n "$thumbnail" && -f "$thumbnail" ]]; then
+        smart_source_img="$thumbnail"
+    fi
+
     if [[ "$mode_flag" == "auto" ]]; then
-        if [[ -n "$imgpath" && -f "$imgpath" ]]; then
-            mode_flag=$(python3 "$SCRIPT_DIR/wallpaper_luminance.py" --single "$imgpath" 2>/dev/null || echo "dark")
+        if [[ -n "$named_scheme" && -z "$colors_lock_flag" ]]; then
+            if [[ -n "$smart_source_img" && -f "$smart_source_img" ]]; then
+                mode_flag=$(python3 "$SCRIPT_DIR/wallpaper_luminance.py" --single "$smart_source_img" 2>/dev/null || echo "dark")
+            else
+                mode_flag=""
+            fi
         else
-            mode_flag=""
+            smart_mode="1"
         fi
     fi
 
@@ -397,7 +409,7 @@ switch() {
         fi
     fi
 
-    if [[ -n "$mode_flag" ]]; then
+    if [[ -n "$mode_flag" && -z "$smart_mode" ]]; then
         matugen_args+=(--mode "$mode_flag")
         if [[ $(jq -r '.appearance.wallpaperTheming.terminalGenerationProps.forceDarkMode' "$SHELL_CONFIG_FILE") == "true" ]]; then
             generate_colors_material_args+=(--mode "dark")
@@ -413,8 +425,6 @@ switch() {
         return
     fi
 
-    pre_process "$mode_flag"
-
     if [ -f "$SHELL_CONFIG_FILE" ]; then
         enable_apps_shell=$(jq -r '.appearance.wallpaperTheming.enableAppsAndShell' "$SHELL_CONFIG_FILE")
         if [ "$enable_apps_shell" == "false" ]; then
@@ -423,6 +433,7 @@ switch() {
         fi
     fi
 
+    local harmony="" harmonize_threshold="" term_fg_boost=""
     if [ -f "$SHELL_CONFIG_FILE" ]; then
         harmony=$(jq -r '.appearance.wallpaperTheming.terminalGenerationProps.harmony' "$SHELL_CONFIG_FILE")
         harmonize_threshold=$(jq -r '.appearance.wallpaperTheming.terminalGenerationProps.harmonizeThreshold' "$SHELL_CONFIG_FILE")
@@ -434,44 +445,10 @@ switch() {
 
     colors_json_path="$STATE_DIR/user/generated/colors.json"
     if [[ -n "$named_scheme" && -z "$colors_lock_flag" ]]; then
+        pre_process "$mode_flag"
         apply_named_scheme "$mode_flag" "$imgpath"
         return
     fi
-
-    colors_lock_json_path="$STATE_DIR/user/generated/colors-lock.json"
-    colors_lock_watch_paths=(
-        "$colors_json_path"
-        "$XDG_CONFIG_HOME/gtk-3.0/gtk.css"
-        "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
-    )
-    colors_lock_backups=()
-    if [[ -n "$colors_lock_flag" ]]; then
-        for i in "${!colors_lock_watch_paths[@]}"; do
-            watch_path="${colors_lock_watch_paths[$i]}"
-            if [[ -f "$watch_path" ]]; then
-                backup_path="$(mktemp)"
-                cp "$watch_path" "$backup_path"
-                colors_lock_backups[$i]="$backup_path"
-            fi
-        done
-    fi
-
-    matugen "${matugen_args[@]}"
-
-    if [[ -n "$colors_lock_flag" ]]; then
-        if [[ -f "$colors_json_path" ]]; then
-            cp "$colors_json_path" "$colors_lock_json_path"
-        fi
-        for i in "${!colors_lock_watch_paths[@]}"; do
-            watch_path="${colors_lock_watch_paths[$i]}"
-            backup_path="${colors_lock_backups[$i]:-}"
-            if [[ -n "$backup_path" ]]; then
-                mv "$backup_path" "$watch_path"
-            fi
-        done
-    fi
-
-    source "$(eval echo ${HYPRLITHIC_VIRTUAL_ENV:-$HOME/.local/state/quickshell/.venv})/bin/activate"
 
     if [[ -n "$colors_lock_flag" ]]; then
         output_scss="$STATE_DIR/user/generated/material_colors_lock.scss"
@@ -479,18 +456,97 @@ switch() {
         output_scss="$STATE_DIR/user/generated/material_colors.scss"
     fi
 
-    python3 "$SCRIPT_DIR/generate_colors_material.py" "${generate_colors_material_args[@]}" \
-        > "$output_scss"
-    deactivate
+    local smart_colorful_applied=""
+    local icon_mode_flag="$mode_flag"
+    if [[ -n "$smart_mode" ]]; then
+        source "$(eval echo ${HYPRLITHIC_VIRTUAL_ENV:-$HOME/.local/state/quickshell/.venv})/bin/activate"
+        local smart_args=(
+            --scss "$output_scss"
+            --cache "$STATE_DIR/user/generated/color.txt"
+            --termscheme "$terminalscheme"
+        )
+        [[ -n "$smart_source_img" && -f "$smart_source_img" ]] && smart_args+=(--image "$smart_source_img")
+        [[ -n "$color_flag" && -n "$color" ]] && smart_args+=(--color "$color")
+        [[ "$harmony" != "null" && -n "$harmony" ]] && smart_args+=(--harmony "$harmony")
+        [[ "$harmonize_threshold" != "null" && -n "$harmonize_threshold" ]] && smart_args+=(--harmonize_threshold "$harmonize_threshold")
+        [[ "$term_fg_boost" != "null" && -n "$term_fg_boost" ]] && smart_args+=(--term_fg_boost "$term_fg_boost")
+        [[ -n "$colors_lock_flag" ]] && smart_args+=(--colors-lock "$STATE_DIR/user/generated/colors-lock.json")
+
+        local smart_rc=0
+        local smart_out=""
+        smart_out=$(python3 "$SCRIPT_DIR/colorful_smart_theme.py" "${smart_args[@]}") || smart_rc=$?
+        deactivate
+
+        if [[ "$smart_out" == *:* ]]; then
+            mode_flag="${smart_out%%:*}"
+            icon_mode_flag="${smart_out##*:}"
+        else
+            mode_flag="${smart_out:-dark}"
+            icon_mode_flag="$mode_flag"
+        fi
+
+        if [[ $smart_rc -eq 0 ]]; then
+            smart_colorful_applied="1"
+        else
+            matugen_args+=(--mode "$mode_flag")
+            if [[ $(jq -r '.appearance.wallpaperTheming.terminalGenerationProps.forceDarkMode' "$SHELL_CONFIG_FILE") == "true" ]]; then
+                generate_colors_material_args+=(--mode "dark")
+            else
+                generate_colors_material_args+=(--mode "$mode_flag")
+            fi
+        fi
+    fi
+
+    pre_process "$mode_flag"
+
+    if [[ -z "$smart_colorful_applied" ]]; then
+        colors_lock_json_path="$STATE_DIR/user/generated/colors-lock.json"
+        colors_lock_watch_paths=(
+            "$colors_json_path"
+            "$XDG_CONFIG_HOME/gtk-3.0/gtk.css"
+            "$XDG_CONFIG_HOME/gtk-4.0/gtk.css"
+        )
+        colors_lock_backups=()
+        if [[ -n "$colors_lock_flag" ]]; then
+            for i in "${!colors_lock_watch_paths[@]}"; do
+                watch_path="${colors_lock_watch_paths[$i]}"
+                if [[ -f "$watch_path" ]]; then
+                    backup_path="$(mktemp)"
+                    cp "$watch_path" "$backup_path"
+                    colors_lock_backups[$i]="$backup_path"
+                fi
+            done
+        fi
+
+        matugen "${matugen_args[@]}"
+
+        if [[ -n "$colors_lock_flag" ]]; then
+            if [[ -f "$colors_json_path" ]]; then
+                cp "$colors_json_path" "$colors_lock_json_path"
+            fi
+            for i in "${!colors_lock_watch_paths[@]}"; do
+                watch_path="${colors_lock_watch_paths[$i]}"
+                backup_path="${colors_lock_backups[$i]:-}"
+                if [[ -n "$backup_path" ]]; then
+                    mv "$backup_path" "$watch_path"
+                fi
+            done
+        fi
+
+        source "$(eval echo ${HYPRLITHIC_VIRTUAL_ENV:-$HOME/.local/state/quickshell/.venv})/bin/activate"
+        python3 "$SCRIPT_DIR/generate_colors_material.py" "${generate_colors_material_args[@]}" \
+            > "$output_scss"
+        deactivate
+    fi
 
     if [[ -z "$colors_lock_flag" ]]; then
         "$SCRIPT_DIR"/applycolor.sh
-        update_icon_scheme "$mode_flag"
+        update_icon_scheme "${icon_mode_flag:-$mode_flag}"
     fi
 
     max_width_desired="$(hyprctl monitors -j | jq '([.[].width] | min)' | xargs)"
     max_height_desired="$(hyprctl monitors -j | jq '([.[].height] | min)' | xargs)"
-    post_process "$max_width_desired" "$max_height_desired" "$imgpath" "$colors_lock_flag"
+    post_process "$max_width_desired" "$max_height_desired" "$imgpath" "$colors_lock_flag" "${icon_mode_flag:-$mode_flag}"
 }
 
 main() {

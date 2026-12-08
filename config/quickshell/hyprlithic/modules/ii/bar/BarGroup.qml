@@ -1,5 +1,7 @@
 import qs.modules.common
 import qs.modules.common.widgets
+import qs.modules.common.functions
+import qs.services
 import QtQuick
 import QtQuick.Layouts
 
@@ -44,8 +46,11 @@ Item {
     readonly property bool rightClickFree: !["updatesCount", "weatherBar", "bluetooth", "workspaces", "sysTray", "media", "docktoPanel"].includes(root.widgetName)
 
     readonly property Item loadedWidget: gridLayout.children[0]?.item ?? null
+    readonly property string activeWallpaperPath: FileUtils.trimFileProtocol(Wallpapers.confirmedPath || Config.options.background.wallpaperPath || "")
+    readonly property bool isLightGlassBar: !root.hasContentOverride && Config.options.background.widgets.glass.enable && Wallpapers.themeMode === "smart" && Wallpapers.luminanceMap[root.activeWallpaperPath] === "light"
     readonly property bool hasContentOverride: !root.isMaterial && root.style?.color !== undefined && root.style?.color !== "transparent"
     readonly property color contentColor: {
+        if (root.isLightGlassBar) return "#111111";
         const name = root.style?.color ?? "";
         const special = { surfaceContainer: "onSurface", onError: "error", onLayer0: "layer0" };
         const onName = special[name] ?? `on${name.charAt(0).toUpperCase()}${name.slice(1)}`;
@@ -56,7 +61,7 @@ Item {
         target: root.loadedWidget && "contentColor" in root.loadedWidget ? root.loadedWidget : null
         property: "contentColor"
         value: root.contentColor
-        when: root.hasContentOverride
+        when: root.hasContentOverride || root.isLightGlassBar
     }
 
     Binding {
