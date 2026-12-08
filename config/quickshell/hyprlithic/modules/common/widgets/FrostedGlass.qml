@@ -16,7 +16,7 @@ Item {
     readonly property bool isSmartMode: (Config.options?.appearance?.themeMode ?? "smart") === "smart" || (Config.options?.appearance?.smartTheme ?? false)
     readonly property bool smartContrast: isSmartMode && !tintOverride && tintOpacity <= 0
     readonly property color washColor: tintOverride ? Appearance.getColorFromName(tintChoice) : (smartContrast ? Appearance.colors.colLayer0Base : tint)
-    readonly property real washOpacity: tintOverride ? Config.options.background.widgets.glass.tintStrength : (smartContrast ? 0.30 : tintOpacity)
+    readonly property real washOpacity: tintOverride ? Config.options.background.widgets.glass.tintStrength : (smartContrast ? 0.04 : tintOpacity)
     readonly property real rimWidth: Config.options.background.widgets.glass.rimWidth
     readonly property real pull: Config.options.background.widgets.glass.pull
     readonly property real split: Config.options.background.widgets.glass.split

@@ -12,12 +12,13 @@ Item {
     property alias glass: fabWidget.glass
     property alias glassBlurSource: fabWidget.glassBlurSource
     property alias glassTintOpacity: fabWidget.glassTintOpacity
+    property alias colOnBackground: fabWidget.colOnBackground
 
     implicitWidth: fabWidget.implicitWidth
     implicitHeight: fabWidget.implicitHeight
 
     StyledRectangularShadow {
-        visible: root.enableShadow
+        visible: root.enableShadow && !root.glass
         target: fabWidget
         radius: fabWidget.buttonRadius
     }

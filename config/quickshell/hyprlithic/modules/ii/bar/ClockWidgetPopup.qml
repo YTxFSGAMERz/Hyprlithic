@@ -25,13 +25,13 @@ StyledPopup {
                 text: Qt.locale().toString(root.today, " MMMM")
                 font.pixelSize: Appearance.font.pixelSize.huge
                 font.weight: Font.Bold
-                color: Appearance.colors.colOnLayer1
+                color: root.fgColor
             }
 
             StyledText {
                 text: " " + Qt.locale().toString(root.today, "yyyy")
                 font.pixelSize: Appearance.font.pixelSize.huge
-                color: Appearance.colors.colOnSurfaceVariant
+                color: root.fgVariantColor
             }
         }
 
@@ -157,7 +157,7 @@ StyledPopup {
                             }
                             text: `    ${todo.content} `
                             font.pixelSize: Appearance.font.pixelSize.smaller
-                            color: Appearance.colors.colOnLayer1
+                            color: root.fgColor
                             elide: Text.ElideRight
                         }
                     }
@@ -174,7 +174,7 @@ StyledPopup {
                         anchors.centerIn: parent
                         text: Translation.tr("No pending tasks")
                         font.pixelSize: Appearance.font.pixelSize.smaller
-                        color: Appearance.colors.colOnLayer1
+                        color: root.fgColor
                     }
                 }
             }
@@ -192,25 +192,25 @@ StyledPopup {
                 MaterialSymbol {
                     text: "timelapse"
                     iconSize: Appearance.font.pixelSize.small
-                    color: Appearance.colors.colOnSurfaceVariant
+                    color: root.fgVariantColor
                 }
 
                 StyledText {
                     text: Translation.tr("System Uptime")
                     font.pixelSize: Appearance.font.pixelSize.smaller
-                    color: Appearance.colors.colOnSurfaceVariant
+                    color: root.fgVariantColor
                 }
 
                 StyledText {
                     text: "•"
                     font.pixelSize: Appearance.font.pixelSize.smaller
-                    color: Appearance.colors.colOnSurfaceVariant
+                    color: root.fgVariantColor
                 }
 
                 StyledText {
                     text: DateTime.uptime
                     font.pixelSize: Appearance.font.pixelSize.smaller
-                    color: Appearance.colors.colOnSurfaceVariant
+                    color: root.fgVariantColor
                 }
             }
         }

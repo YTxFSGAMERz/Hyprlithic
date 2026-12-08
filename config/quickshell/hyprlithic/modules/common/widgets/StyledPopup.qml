@@ -8,17 +8,28 @@ import QtQuick.Effects
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 
 LazyLoader {
     id: root
     property Item hoverTarget
     default property Item contentItem
     property real popupBackgroundMargin: 0
-    readonly property bool shouldShow: !!root.hoverTarget && !!root.hoverTarget.containsMouse && !!Config.options.bar.tooltips.enable && !GlobalStates.barStyleEditorOpen
-        && (!Config.options.bar.tooltips.clickToShow || ((root.hoverTarget.pressedButtons ?? Qt.LeftButton) & Qt.LeftButton))
+    readonly property bool clickMode: !!Config.options.bar.tooltips.clickToShow
+    property bool clickToggled: false
+    onClickModeChanged: if (!clickMode) clickToggled = false
+    readonly property bool shouldShow: !!root.hoverTarget && !!Config.options.bar.tooltips.enable && !GlobalStates.barStyleEditorOpen
+        && (root.clickMode ? root.clickToggled : !!root.hoverTarget.containsMouse)
     property bool closing: false
     active: root.shouldShow || root.closing
     onShouldShowChanged: if (!root.shouldShow && root.item) root.closing = true
+
+    readonly property bool _targetPressed: !!(root.hoverTarget?.pressed)
+    on_TargetPressedChanged: {
+        if (_targetPressed && root.clickMode) {
+            root.clickToggled = !root.clickToggled
+        }
+    }
 
     readonly property bool barVertical: Config.options.bar.vertical
     readonly property string barEdge: {
@@ -74,8 +85,40 @@ LazyLoader {
         }
     }
 
+    readonly property bool hasCapturedWindow: !!(item?.hasCapturedWindow)
+    readonly property color fgColor: (hasCapturedWindow && !Appearance.m3colors.darkmode) ? "#FFFFFF" : Appearance.colors.colOnLayer1
+    readonly property color fgVariantColor: (hasCapturedWindow && !Appearance.m3colors.darkmode) ? "#D0D0D8" : Appearance.colors.colOnSurfaceVariant
+
+    readonly property int _activeWs: Hyprland.focusedMonitor?.activeWorkspace?.id ?? -1
+    on_ActiveWsChanged: if (root.clickMode) root.clickToggled = false
+
     component: PanelWindow {
         id: popupWindow
+
+        LazyLoader {
+            active: root.clickMode && root.shouldShow && !root._targetPressed
+            component: PanelWindow {
+                screen: popupWindow.screen
+                anchors { top: true; bottom: true; left: true; right: true }
+                margins {
+                    top: root.barEdge === "top" ? root.barThickness : 0
+                    bottom: root.barEdge === "bottom" ? root.barThickness : 0
+                    left: root.barEdge === "left" ? root.barThickness : 0
+                    right: root.barEdge === "right" ? root.barThickness : 0
+                }
+                exclusionMode: ExclusionMode.Ignore
+                WlrLayershell.namespace: "quickshell:popupDismiss"
+                WlrLayershell.layer: WlrLayer.Top
+                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                color: "transparent"
+                MouseArea {
+                    anchors.fill: parent
+                    onPressed: root.clickToggled = false
+                }
+            }
+        }
+
+        readonly property bool hasCapturedWindow: popupGlass.visibleWindows.length > 0
 
         // Bring contentItem reference into this scope
         property Item innerContent: root.contentItem
@@ -298,9 +341,11 @@ LazyLoader {
             Rectangle {
                 id: popupBackground
                 WindowGlass {
+                    id: popupGlass
                     anchors.fill: parent
                     cardRadius: parent?.radius ?? 0
                     tint: parent?.color ?? 'transparent'
+                    tintStrength: 0.08
                 }
                 readonly property real margin: 8
 

@@ -33,7 +33,7 @@ StyledPopup {
                 sublabel: `${Math.round(ResourceUsage.cpuTemp)}°C`
                 sublabelColor: ResourceUsage.cpuTemp > 80 ? Appearance.colors.colError
                     : ResourceUsage.cpuTemp > 60 ? Appearance.m3colors.m3tertiary
-                    : Appearance.colors.colOnLayer1
+                    : root.fgColor
             }
         }
 

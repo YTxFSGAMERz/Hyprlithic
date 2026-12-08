@@ -13,12 +13,15 @@ ComboBox {
     property string buttonIcon: ""
     property real buttonRadius: height / 2
     property bool glass: false
+    property Item glassBlurSource: null
+    property real glassTintOpacity: 0.06
     property Item popupBlurSource: null
     property real popupGlassTintOpacity: 0.12
     readonly property bool glassActive: glass && (Config.options?.background.widgets.glass.enable ?? false)
     property color colBackground: Appearance.colors.colSecondaryContainer
     property color colBackgroundHover: Appearance.colors.colSecondaryContainerHover
     property color colBackgroundActive: Appearance.colors.colSecondaryContainerActive
+    property color colText: Appearance.colors.colOnSecondaryContainer
 
     implicitHeight: 40
     Layout.fillWidth: true
@@ -29,9 +32,20 @@ ComboBox {
 
         WindowGlass {
             anchors.fill: parent
-            glassEnabled: root.glassActive
+            glassEnabled: root.glassActive && root.glassBlurSource === null
             captureWindows: false
             cardRadius: root.buttonRadius
+        }
+
+        Loader {
+            anchors.fill: parent
+            active: root.glassActive && root.glassBlurSource !== null
+            sourceComponent: FrostedGlass {
+                blurSource: root.glassBlurSource
+                cardRadius: root.buttonRadius
+                tint: root.colBackground
+                tintOpacity: root.glassTintOpacity
+            }
         }
 
         Behavior on color {
@@ -50,7 +64,7 @@ ComboBox {
         y: root.height / 2 - height / 2
         text: "keyboard_arrow_down"
         iconSize: Appearance.font.pixelSize.larger
-        color: Appearance.colors.colOnSecondaryContainer
+        color: root.colText
 
         rotation: root.popup.visible ? 180 : 0
         Behavior on rotation {
@@ -81,14 +95,14 @@ ComboBox {
                         return root.buttonIcon;
                     }
                     iconSize: Appearance.font.pixelSize.larger
-                    color: Appearance.colors.colOnSecondaryContainer
+                    color: root.colText
                 }
             }
 
             StyledText {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
-                color: Appearance.colors.colOnSecondaryContainer
+                color: root.colText
                 text: root.displayText
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
@@ -105,16 +119,16 @@ ComboBox {
         required property int index
         property color color: {
             if (root.currentIndex === itemDelegate.index) {
-                if (itemDelegate.down) return root.glassActive ? ColorUtils.transparentize(Appearance.colors.colSecondaryContainerActive, 0.25) : Appearance.colors.colSecondaryContainerActive;
-                if (itemDelegate.hovered) return root.glassActive ? ColorUtils.transparentize(Appearance.colors.colSecondaryContainerHover, 0.25) : Appearance.colors.colSecondaryContainerHover;
-                return root.glassActive ? ColorUtils.transparentize(Appearance.colors.colSecondaryContainer, 0.35) : Appearance.colors.colSecondaryContainer;
+                if (itemDelegate.down) return root.glassActive ? Qt.rgba(root.colText.r, root.colText.g, root.colText.b, 0.28) : Appearance.colors.colSecondaryContainerActive;
+                if (itemDelegate.hovered) return root.glassActive ? Qt.rgba(root.colText.r, root.colText.g, root.colText.b, 0.22) : Appearance.colors.colSecondaryContainerHover;
+                return root.glassActive ? Qt.rgba(root.colText.r, root.colText.g, root.colText.b, 0.16) : Appearance.colors.colSecondaryContainer;
             } else {
                 if (itemDelegate.down) return root.glassActive ? ColorUtils.transparentize(Appearance.colors.colLayer3Active, 0.45) : Appearance.colors.colLayer3Active;
                 if (itemDelegate.hovered) return root.glassActive ? ColorUtils.transparentize(Appearance.colors.colLayer3Hover, 0.45) : Appearance.colors.colLayer3Hover;
                 return ColorUtils.transparentize(Appearance.colors.colLayer3);
             }
         }
-        property color colText: (root.currentIndex === itemDelegate.index) ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer3
+        property color colText: (root.currentIndex === itemDelegate.index && !root.glassActive) ? Appearance.colors.colOnSecondaryContainer : root.colText
 
         background: Rectangle {
             anchors.fill: parent
@@ -210,8 +224,10 @@ ComboBox {
                 WindowGlass {
                     anchors.fill: parent
                     glassEnabled: root.glassActive && root.popupBlurSource === null
-                    captureWindows: false
+                    captureWindows: true
                     cardRadius: popupBackground.radius
+                    tint: (root.colText === "#FFFFFF" || Appearance.m3colors.darkmode) ? "#16161c" : Appearance.m3colors.m3surfaceContainerHigh
+                    tintStrength: 0.08
                 }
 
                 Loader {

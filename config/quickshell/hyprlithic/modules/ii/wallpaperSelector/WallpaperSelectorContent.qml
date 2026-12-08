@@ -163,6 +163,8 @@ MouseArea {
     Rectangle {
         id: wallpaperGridBackground
         readonly property bool glassOn: Config.options.background.widgets.glass.enable
+        readonly property bool hasCapturedWindow: glassOn && mainWindowGlass.visibleWindows.length > 0
+        readonly property color glassFgColor: (hasCapturedWindow && !Appearance.m3colors.darkmode) ? "#FFFFFF" : Appearance.colors.colOnLayer1
         readonly property color baseBgColor: ColorSchemes.current !== "" ? Qt.rgba(Appearance.colors.colUiBackground.r, Appearance.colors.colUiBackground.g, Appearance.colors.colUiBackground.b, 1) : Appearance.colors.colUiBackground
         Item {
             id: backdropHost
@@ -170,12 +172,14 @@ MouseArea {
             z: 0
 
             WindowGlass {
+                id: mainWindowGlass
                 anchors.fill: parent
                 glassEnabled: wallpaperGridBackground.glassOn
-                captureWindows: false
+                captureWindows: true
+                liveCapture: false
                 cardRadius: wallpaperGridBackground.radius
                 tint: wallpaperGridBackground.baseBgColor
-                tintStrength: 0.3
+                tintStrength: 0.04
             }
 
             Item {
@@ -275,12 +279,15 @@ MouseArea {
                         StyledText {
                             text: Translation.tr("Wallpaper Selector")
                             font.pixelSize: Appearance.font.pixelSize.large
+                            color: wallpaperGridBackground.glassFgColor
                         }
                     }
 
                     Toolbar {
                         anchors.centerIn: parent
                         glass: true
+                        glassBlurSource: backdropHost
+                        glassTintOpacity: 0.06
                         visible: root.source !== "blapples" && root.source !== "naive" && root.source !== "wallhaven"
                         colBackground: wallpaperGridBackground.glassOn
                             ? ColorUtils.transparentize(Appearance.colors.colLayer1, 0.45)
@@ -319,12 +326,12 @@ MouseArea {
                                             MaterialSymbol {
                                                 text: dirBtn.modelData.icon
                                                 iconSize: Appearance.font.pixelSize.larger
-                                                color: dirBtn.toggled ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer1
+                                                color: dirBtn.toggled ? Appearance.colors.colOnSecondaryContainer : wallpaperGridBackground.glassFgColor
                                                 fill: dirBtn.toggled ? 1 : 0
                                             }
                                             StyledText {
                                                 text: dirBtn.modelData.name
-                                                color: dirBtn.toggled ? Appearance.colors.colOnSecondaryContainer : Appearance.colors.colOnLayer1
+                                                color: dirBtn.toggled ? Appearance.colors.colOnSecondaryContainer : wallpaperGridBackground.glassFgColor
                                             }
                                         }
                                     }
@@ -403,7 +410,10 @@ MouseArea {
                         StyledComboBox {
                             id: sourceCombo
                             glass: true
-                            popupBlurSource: gridBackdrop
+                            glassBlurSource: backdropHost
+                            popupBlurSource: wallpaperGridBackground
+                            popupGlassTintOpacity: 0.08
+                            colText: wallpaperGridBackground.glassFgColor
                             colBackground: wallpaperGridBackground.glassOn
                                 ? ColorUtils.transparentize(Appearance.colors.colLayer1, 0.45)
                                 : Appearance.colors.colLayer1
@@ -428,6 +438,8 @@ MouseArea {
                             implicitHeight: 36
                             buttonRadius: height / 2
                             glass: true
+                            glassBlurSource: backdropHost
+                            glassTintOpacity: 0.06
                             toggled: root.toolbarVisible
                             colBackground: wallpaperGridBackground.glassOn
                                 ? ColorUtils.transparentize(Appearance.colors.colSecondaryContainer, 0.45)
@@ -446,7 +458,7 @@ MouseArea {
                                 iconSize: Appearance.font.pixelSize.larger
                                 color: root.toolbarVisible
                                     ? Appearance.colors.colOnPrimary
-                                    : Appearance.colors.colOnSecondaryContainer
+                                    : wallpaperGridBackground.glassFgColor
                             }
                             StyledToolTip {
                                 text: Translation.tr("Toggle search toolbar (Ctrl+F)")
@@ -556,7 +568,7 @@ MouseArea {
                                     blurSource: gridLoader
                                     cardRadius: sortMenuBackground.radius
                                     tint: Appearance.m3colors.m3surfaceContainer
-                                    tintOpacity: 0.45
+                                    tintOpacity: 0.06
                                 }
                             }
 
@@ -928,6 +940,9 @@ MouseArea {
                         ToolbarPairedFab {
                             iconText: "close"
                             glass: true
+                            glassBlurSource: gridBackdrop
+                            glassTintOpacity: 0.06
+                            colOnBackground: Appearance.colors.colOnLayer1
                             onClicked: {
                                 Wallpapers.stopPreview();
                                 GlobalStates.wallpaperSelectorOpen = false;

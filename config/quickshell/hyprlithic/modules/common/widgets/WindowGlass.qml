@@ -18,6 +18,7 @@ Item {
     property color tint: "transparent"
     property bool glassEnabled: true
     property bool captureWindows: true
+    property bool liveCapture: true
     property bool fullscreenSurface: false
     property real tintStrength: 0
     property real flareLeft: 0
@@ -188,10 +189,23 @@ Item {
     }
 
     readonly property var hyprMonitor: scr ? Hyprland.monitorFor(scr) : null
+    readonly property var activeWsId: hyprMonitor?.activeWorkspace?.id ?? floatMonitor?.activeWorkspace?.id
+    property bool wsSettling: false
+    onActiveWsIdChanged: {
+        if (!liveCapture && captureWindows && tracking) {
+            wsSettling = true
+            wsSettleTimer.restart()
+        }
+    }
+    Timer {
+        id: wsSettleTimer
+        interval: 180
+        onTriggered: root.wsSettling = false
+    }
     readonly property var visibleWindows: {
-        if (!captureWindows || !tracking || fullscreenSurface || !scr || !scr.name) return []
+        if (!captureWindows || !tracking || fullscreenSurface || !scr || !scr.name || wsSettling) return []
         const mon = floatMonitor
-        const activeWs = hyprMonitor?.activeWorkspace?.id ?? mon?.activeWorkspace?.id
+        const activeWs = root.activeWsId
         if (activeWs === undefined) return []
         const mx = mon?.x ?? hyprMonitor?.x ?? 0
         const my = mon?.y ?? hyprMonitor?.y ?? 0
@@ -265,7 +279,7 @@ Item {
                         height: modelData.h
                         visible: width > 0 && height > 0
                         captureSource: modelData.toplevel
-                        live: root.tracking && !!root.scr && !!modelData.toplevel
+                        live: root.liveCapture && root.tracking && !!root.scr && !!modelData.toplevel
                     }
                 }
             }
