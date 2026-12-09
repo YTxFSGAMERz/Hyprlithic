@@ -197,7 +197,7 @@ AbstractBackgroundWidget {
                             text: "Hi, " + root.username + "!"
                             font.pixelSize: Appearance.font.pixelSize.normal
                             font.weight: Font.Bold
-                            color: Appearance.colors.colOnPrimaryContainer
+                            color: Wallpapers.isLightGlass ? "#111111" : Appearance.colors.colOnPrimaryContainer
                             elide: Text.ElideRight
                         }
 
@@ -205,8 +205,8 @@ AbstractBackgroundWidget {
                             Layout.fillWidth: true
                             text: root.greetingText
                             font.pixelSize: Appearance.font.pixelSize.small
-                            color: Appearance.colors.colOnPrimaryContainer
-                            opacity: 0.8
+                            color: Wallpapers.isLightGlass ? "#222222" : Appearance.colors.colOnPrimaryContainer
+                            opacity: Wallpapers.isLightGlass ? 0.85 : 0.8
                             elide: Text.ElideRight
                         }
 
@@ -214,8 +214,8 @@ AbstractBackgroundWidget {
                             Layout.fillWidth: true
                             text: root.todayString
                             font.pixelSize: Appearance.font.pixelSize.smaller
-                            color: Appearance.colors.colOnPrimaryContainer
-                            opacity: 0.6
+                            color: Wallpapers.isLightGlass ? "#333333" : Appearance.colors.colOnPrimaryContainer
+                            opacity: Wallpapers.isLightGlass ? 0.8 : 0.6
                             elide: Text.ElideRight
                         }
                     }
@@ -467,15 +467,15 @@ AbstractBackgroundWidget {
                         text: root.userDisplay
                         font.pixelSize: Appearance.font.pixelSize.small
                         font.weight: Font.DemiBold
-                        color: Appearance.colors.colOnLayer1
+                        color: Wallpapers.isLightGlass ? "#111111" : Appearance.colors.colOnLayer1
                         elide: Text.ElideRight
                     }
                     StyledText {
                         Layout.fillWidth: true
                         text: "Up • " + DateTime.uptime
                         font.pixelSize: Appearance.font.pixelSize.smaller
-                        color: Appearance.colors.colOnLayer1
-                        opacity: 0.6
+                        color: Wallpapers.isLightGlass ? "#333333" : Appearance.colors.colOnLayer1
+                        opacity: Wallpapers.isLightGlass ? 0.8 : 0.6
                         elide: Text.ElideRight
                     }
                 }

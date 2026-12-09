@@ -68,7 +68,7 @@ Item {
         target: root.loadedWidget && "contentColorOverridden" in root.loadedWidget ? root.loadedWidget : null
         property: "contentColorOverridden"
         value: true
-        when: root.hasContentOverride
+        when: root.hasContentOverride || root.isLightGlassBar
     }
 
     Connections {

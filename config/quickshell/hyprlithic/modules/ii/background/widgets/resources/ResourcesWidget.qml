@@ -65,14 +65,14 @@ AbstractBackgroundWidget {
                 text: statCard.value
                 font.pixelSize: Appearance.font.pixelSize.hugeass
                 font.weight: Font.Bold
-                color: Appearance.colors.colOnPrimaryContainer
+                color: Wallpapers.isLightGlass ? "#111111" : Appearance.colors.colOnPrimaryContainer
             }
 
             StyledText {
                 text: statCard.label
                 font.pixelSize: Appearance.font.pixelSize.small
-                color: Appearance.colors.colOnPrimaryContainer
-                opacity: 0.6
+                color: Wallpapers.isLightGlass ? "#222222" : Appearance.colors.colOnPrimaryContainer
+                opacity: Wallpapers.isLightGlass ? 0.85 : 0.6
             }
         }
     }

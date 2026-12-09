@@ -20,6 +20,7 @@ Singleton {
     property string luminanceScriptPath: `${FileUtils.trimFileProtocol(Directories.scriptPath)}/colors/wallpaper_luminance.py`
     property var luminanceMap: ({})
     readonly property string themeMode: Config.options?.appearance?.themeMode ?? ((Config.options?.appearance?.smartTheme ?? false) ? "smart" : (Appearance.m3colors.darkmode ? "dark" : "light"))
+    readonly property bool isLightGlass: (Config.options?.background?.widgets?.glass?.enable ?? false) && themeMode === "smart" && luminanceMap[FileUtils.trimFileProtocol(confirmedPath || Config.options?.background?.wallpaperPath || "")] === "light"
     onThemeModeChanged: debounceFilterTimer.restart()
     function getCleanDirPath(path) {
         if (!path) return "";
