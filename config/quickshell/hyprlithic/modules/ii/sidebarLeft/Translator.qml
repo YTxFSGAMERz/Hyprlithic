@@ -16,6 +16,7 @@ Item {
 
     // Sizes
     property real padding: 4
+    property Item glassBackdrop: null
 
     // Widgets
     property var inputField: inputCanvas.inputTextArea
@@ -197,12 +198,16 @@ Item {
                 id: sourceLanguageButton
                 displayText: root.sourceLanguage
                 buttonColor: Appearance.colors.colSecondaryContainer
+                glassBlurSource: root.glassBackdrop
+                glassTintOpacity: 0.08
                 onClicked: root.showLanguageSelectorDialog(false)
             }
 
             GroupButton {
                 id: swapButton
                 glass: true
+                glassBlurSource: root.glassBackdrop
+                glassTintOpacity: 0.08
                 Layout.preferredWidth: height
                 colBackground: Appearance.colors.colTertiaryContainer
                 colBackgroundHover: Appearance.colors.colTertiaryContainerHover
@@ -221,6 +226,8 @@ Item {
                 id: targetLanguageButton
                 displayText: root.targetLanguage
                 buttonColor: Appearance.colors.colPrimaryContainer
+                glassBlurSource: root.glassBackdrop
+                glassTintOpacity: 0.08
                 onClicked: root.showLanguageSelectorDialog(true)
             }
 

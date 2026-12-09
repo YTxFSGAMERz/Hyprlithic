@@ -8,6 +8,7 @@ import QtQuick.Layouts
 
 Item {
     id: root
+    property Item glassBackdrop: null
 
     NotificationListView { // Scrollable window
         id: listview
@@ -61,6 +62,8 @@ Item {
         NotificationStatusButton {
             Layout.fillWidth: false
             buttonIcon: "notifications_paused"
+            glassBlurSource: root.glassBackdrop
+            glassTintOpacity: 0.08
             toggled: Notifications.silent
             onClicked: () => {
                 Notifications.silent = !Notifications.silent;
@@ -69,11 +72,15 @@ Item {
         NotificationStatusButton {
             enabled: false
             Layout.fillWidth: true
+            glassBlurSource: root.glassBackdrop
+            glassTintOpacity: 0.08
             buttonText: Translation.tr("%1 notifications").arg(Notifications.list.length)
         }
         NotificationStatusButton {
             Layout.fillWidth: false
             buttonIcon: "delete_sweep"
+            glassBlurSource: root.glassBackdrop
+            glassTintOpacity: 0.08
             onClicked: () => {
                 Notifications.discardAllNotifications()
             }

@@ -146,10 +146,15 @@ Item {
             radius: Appearance.rounding.normal
             color: root.glassPage && Config.options.background.widgets.glass.enable ? "transparent" : Appearance.colors.colLayer1
 
-            WindowGlass {
+            Item {
+                id: pagesGlassHost
                 anchors.fill: parent
-                glassEnabled: root.currentKey === "sports" || root.currentKey === "ai" || root.currentKey === "anime" || root.currentKey === "translator"
-                cardRadius: pagesBox.radius
+
+                WindowGlass {
+                    anchors.fill: parent
+                    glassEnabled: root.currentKey === "sports" || root.currentKey === "ai" || root.currentKey === "anime" || root.currentKey === "translator"
+                    cardRadius: pagesBox.radius
+                }
             }
 
             Item { // Content pages
@@ -226,7 +231,9 @@ Item {
         }
         Component {
             id: translator
-            Translator {}
+            Translator {
+                glassBackdrop: pagesGlassHost
+            }
         }
         Component {
             id: media

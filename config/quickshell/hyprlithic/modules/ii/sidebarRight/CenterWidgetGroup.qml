@@ -10,6 +10,7 @@ import QtQuick.Layouts
 
 Rectangle {
     id: root
+    property Item glassBackdrop: null
     WindowGlass {
         anchors.fill: parent
         glassEnabled: !Config.options.background.widgets.glass.enable && (parent?.color.a ?? 0) > 0
@@ -24,5 +25,6 @@ Rectangle {
     NotificationList {
         anchors.fill: parent
         anchors.margins: 5
+        glassBackdrop: root.glassBackdrop
     }
 }

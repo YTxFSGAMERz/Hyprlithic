@@ -37,6 +37,8 @@ Button {
     implicitHeight: (root.down && bounce) ? clickedHeight : baseHeight
 
     property bool glass: false
+    property Item glassBlurSource: null
+    property real glassTintOpacity: 0.06
     readonly property bool glassActive: glass && !toggled && (Config.options?.background.widgets.glass.enable ?? false)
     property color colBackground: ColorUtils.transparentize(colBackgroundHover, 1) || "transparent"
     property color colBackgroundHover: Appearance?.colors.colLayer1Hover ?? "#E5DFED"
@@ -133,9 +135,20 @@ Button {
 
         WindowGlass {
             anchors.fill: parent
-            glassEnabled: root.glassActive
+            glassEnabled: root.glassActive && root.glassBlurSource === null
             captureWindows: false
             cardRadius: Math.min(root.leftRadius, root.rightRadius)
+        }
+
+        Loader {
+            anchors.fill: parent
+            active: root.glassActive && root.glassBlurSource !== null
+            sourceComponent: FrostedGlass {
+                blurSource: root.glassBlurSource
+                cardRadius: Math.min(root.leftRadius, root.rightRadius)
+                tint: root.colBackground
+                tintOpacity: root.glassTintOpacity
+            }
         }
 
         Behavior on color {

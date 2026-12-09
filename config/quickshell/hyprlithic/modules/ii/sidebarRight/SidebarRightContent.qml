@@ -139,11 +139,15 @@ Item {
     }
     Rectangle {
         id: sidebarRightBackground
-        WindowGlass {
+        Item {
+            id: sidebarGlassHost
             anchors.fill: parent
-            glassEnabled: Config.options.background.widgets.glass.enable
-            cardRadius: parent?.radius ?? 0
-            tint: Appearance.colors.colUiBackground
+            WindowGlass {
+                anchors.fill: parent
+                glassEnabled: Config.options.background.widgets.glass.enable
+                cardRadius: sidebarRightBackground.radius
+                tint: Appearance.colors.colUiBackground
+            }
         }
 
         anchors.fill: parent
@@ -523,7 +527,9 @@ Item {
 
     Component {
         id: notificationsSection
-        CenterWidgetGroup {}
+        CenterWidgetGroup {
+            glassBackdrop: sidebarGlassHost
+        }
     }
 
     Component {
@@ -537,6 +543,8 @@ Item {
     Toolbar {
         id: editToolbar
         glass: true
+        glassBlurSource: sidebarGlassHost
+        glassTintOpacity: 0.08
         z: 60
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
