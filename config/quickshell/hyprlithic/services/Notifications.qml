@@ -29,6 +29,7 @@ Singleton {
         property bool isTransient: notification?.hints.transient ?? false
         property string appIcon: notification?.appIcon ?? ""
         property string appName: notification?.appName ?? ""
+        property string desktopEntry: notification?.desktopEntry ?? notification?.hints?.["desktop-entry"] ?? ""
         property string body: notification?.body ?? ""
         property string image: notification?.image ?? ""
         property string summary: notification?.summary ?? ""
@@ -49,6 +50,7 @@ Singleton {
             "actions": notif.actions,
             "appIcon": notif.appIcon,
             "appName": notif.appName,
+            "desktopEntry": notif.desktopEntry,
             "body": notif.body,
             "image": notif.image,
             "summary": notif.summary,
@@ -187,8 +189,28 @@ Singleton {
             }
             root.notify(newNotifObject);
             // console.log(notifToString(newNotifObject));
-            notifFileView.setText(stringifyList(root.list));
+            root.scheduleSave();
         }
+    }
+
+    property var _desktopEntryMap: null
+
+    Connections {
+        target: DesktopEntries
+        function onApplicationsChanged() {
+            root._desktopEntryMap = null;
+        }
+    }
+
+    Timer {
+        id: saveTimer
+        interval: 300
+        repeat: false
+        onTriggered: notifFileView.setText(root.stringifyList(root.list))
+    }
+
+    function scheduleSave() {
+        saveTimer.restart();
     }
 
     function markAllRead() {
@@ -208,7 +230,7 @@ Singleton {
         const remaining = root.list.filter((notif) => !idSet.has(notif.notificationId));
         if (remaining.length !== root.list.length) {
             root.list = remaining;
-            notifFileView.setText(stringifyList(root.list));
+            root.scheduleSave();
         }
         notifServer.trackedNotifications.values
             .filter((notif) => idSet.has(notif.id + root.idOffset))
@@ -219,7 +241,7 @@ Singleton {
     function discardAllNotifications() {
         root.list = []
         triggerListChange()
-        notifFileView.setText(stringifyList(root.list));
+        root.scheduleSave();
         notifServer.trackedNotifications.values.forEach((notif) => {
             notif.dismiss()
         })
@@ -268,43 +290,133 @@ Singleton {
         root.discardNotification(id);
     }
 
+    function extractIconCandidates(appIcon) {
+        const raw = (appIcon ?? "").trim();
+        if (!raw) return [];
+        if (!raw.startsWith("/")) return [raw];
+
+        const results = [];
+        const snapMatch = raw.match(/^\/snap\/([^/]+)\//);
+        if (snapMatch && snapMatch[1]) {
+            results.push(snapMatch[1]);
+        }
+        const fileName = raw.split("/").pop() ?? "";
+        const stem = fileName.replace(/\.(png|svg|xpm|ico|jpg|jpeg|webp)$/i, "").trim();
+        const generic = new Set(["icon", "app", "logo", "default", "notification", "dialog-question", "application-x-executable"]);
+        if (stem && !generic.has(stem.toLowerCase())) {
+            results.push(stem);
+        }
+        return results;
+    }
+
+    function getDesktopEntryMap() {
+        if (root._desktopEntryMap !== null) return root._desktopEntryMap;
+        const map = {};
+        for (const e of DesktopEntries.applications.values) {
+            if (e.id) {
+                const lowerId = e.id.toLowerCase();
+                map[lowerId] = e;
+                // Snap desktop IDs are often "<snap>_<app>", e.g. "antigravity_antigravity"
+                const parts = lowerId.split("_");
+                if (parts.length > 1) {
+                    if (parts[0] && !map[parts[0]]) map[parts[0]] = e;
+                    const last = parts[parts.length - 1];
+                    if (last && !map[last]) map[last] = e;
+                }
+            }
+            if (e.name) map[e.name.toLowerCase()] = e;
+        }
+        root._desktopEntryMap = map;
+        return map;
+    }
+
+    function resolveDesktopEntry(notif) {
+        const candidates = [
+            (notif.desktopEntry ?? "").trim(),
+            (notif.appName ?? "").trim(),
+            ...root.extractIconCandidates(notif.appIcon)
+        ].filter((c, i, arr) => c.length > 0 && arr.indexOf(c) === i);
+
+        for (const c of candidates) {
+            const direct = DesktopEntries.byId(c);
+            if (direct) return direct;
+        }
+        for (const c of candidates) {
+            const heuristic = DesktopEntries.heuristicLookup(c);
+            if (heuristic) return heuristic;
+        }
+        const map = root.getDesktopEntryMap();
+        for (const c of candidates) {
+            const exact = map[c.toLowerCase()];
+            if (exact) return exact;
+        }
+        return null;
+    }
+
+    function findMatchingWindow(windows, rawCandidates) {
+        const norm = s => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const candidates = rawCandidates.map(norm).filter((c, i, arr) => c.length > 0 && arr.indexOf(c) === i);
+        if (candidates.length === 0) return null;
+
+        return windows.find(w => {
+                const appId = norm(w.appId);
+                return appId && candidates.some(c => appId === c);
+            }) ??
+            windows.find(w => {
+                const appId = norm(w.appId);
+                return appId && candidates.some(c => appId.includes(c) || c.includes(appId));
+            }) ??
+            windows.find(w => {
+                const title = norm(w.title);
+                return title && candidates.some(c => title.includes(c));
+            });
+    }
+
     function focusNotificationTarget(notif) {
         if (!notif) return;
 
+        const notifId = notif.notificationId;
         const hasDefault = (notif.actions ?? []).some(a => a.identifier === "default");
-        if (hasDefault) {
-            root.attemptInvokeAction(notif.notificationId, "default");
-        } else {
-            root.timeoutNotification(notif.notificationId);
-        }
+        notif.popup = false;
+        GlobalStates.sidebarRightOpen = false;
 
         const appNameRaw = (notif.appName ?? "").trim();
         if (appNameRaw.toLowerCase() === "recorder") {
             const saveDir = (Config.options?.screenRecord?.savePath ?? "").trim() || FileUtils.trimFileProtocol(Directories.videos);
             Quickshell.execDetached(["xdg-open", saveDir]);
-            GlobalStates.sidebarRightOpen = false;
+            Qt.callLater(() => {
+                if (hasDefault) root.attemptInvokeAction(notifId, "default");
+                else root.discardNotification(notifId);
+            });
             return;
         }
 
-        const norm = s => (s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-        const appName = norm(appNameRaw);
-        const appIcon = norm(notif.appIcon);
         const windows = WM.windowList ?? [];
-        const match = windows.find(w => {
-            const appId = norm(w.appId);
-            const title = norm(w.title);
-            if (appName && (appId === appName || appId.includes(appName) || appName.includes(appId) || title.includes(appName)))
-                return true;
-            if (appIcon && !(notif.appIcon ?? "").startsWith("/") && (appId.includes(appIcon) || appIcon.includes(appId)))
-                return true;
-            return false;
-        });
+        const baseCandidates = [
+            notif.desktopEntry,
+            appNameRaw,
+            ...root.extractIconCandidates(notif.appIcon)
+        ];
+        let match = root.findMatchingWindow(windows, baseCandidates);
 
-        console.log("[NotifFocus] appName=" + appNameRaw + " match=" + (match ? (match.appId + ":" + match.id) : "none"));
         if (match) {
             WM.focusWindow(match.id);
-            GlobalStates.sidebarRightOpen = false;
+        } else {
+            const entry = root.resolveDesktopEntry(notif);
+            if (entry) {
+                match = root.findMatchingWindow(windows, [entry.id ?? "", entry.name ?? ""]);
+                if (match) {
+                    WM.focusWindow(match.id);
+                } else {
+                    Qt.callLater(() => entry.execute());
+                }
+            }
         }
+
+        Qt.callLater(() => {
+            if (hasDefault) root.attemptInvokeAction(notifId, "default");
+            else root.discardNotification(notifId);
+        });
     }
 
     function triggerListChange() {
@@ -331,6 +443,7 @@ Singleton {
                         "actions": [], // Notification actions are meaningless if they're not tracked by the server or the sender is dead
                         "appIcon": notif.appIcon,
                         "appName": notif.appName,
+                        "desktopEntry": notif.desktopEntry ?? "",
                         "body": notif.body,
                         "image": notif.image,
                         "summary": notif.summary,

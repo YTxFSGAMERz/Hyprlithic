@@ -12,6 +12,13 @@ Item {
 
     readonly property var notif: root.latestNotification
 
+    MouseArea {
+        anchors.fill: parent
+        enabled: diNotifsRoot.notif !== null
+        cursorShape: Qt.PointingHandCursor
+        onClicked: Notifications.focusNotificationTarget(diNotifsRoot.notif)
+    }
+
     Image {
         id: notifIcon
         width: 20
