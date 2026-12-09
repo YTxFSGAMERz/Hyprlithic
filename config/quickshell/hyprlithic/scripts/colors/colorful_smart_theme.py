@@ -119,42 +119,42 @@ def extract_seed_from_image(image_path: str, size: int = 128) -> tuple[Hct, floa
 
 
 def build_complementary_roles(seed: Hct) -> tuple[dict[str, str], bool]:
-    comp_hue = sanitize_degrees_double(seed.hue + 180.0)
+    base_hue = sanitize_degrees_double(seed.hue)
     is_light_text = True
 
     surf_chroma = max(48.0, min(80.0, seed.chroma * 0.9))
-    surface = hct_hex(comp_hue, surf_chroma, 26.0)
-    surface_dim = hct_hex(comp_hue, surf_chroma, 18.0)
-    surface_bright = hct_hex(comp_hue, surf_chroma, 36.0)
-    surface_container_lowest = hct_hex(comp_hue, surf_chroma, 15.0)
-    surface_container_low = hct_hex(comp_hue, surf_chroma, 22.0)
-    surface_container = hct_hex(comp_hue, surf_chroma, 29.0)
-    surface_container_high = hct_hex(comp_hue, surf_chroma, 34.0)
-    surface_container_highest = hct_hex(comp_hue, surf_chroma, 40.0)
-    surface_variant = hct_hex(comp_hue, surf_chroma * 0.75, 36.0)
+    surface = hct_hex(base_hue, surf_chroma, 26.0)
+    surface_dim = hct_hex(base_hue, surf_chroma, 18.0)
+    surface_bright = hct_hex(base_hue, surf_chroma, 36.0)
+    surface_container_lowest = hct_hex(base_hue, surf_chroma, 15.0)
+    surface_container_low = hct_hex(base_hue, surf_chroma, 22.0)
+    surface_container = hct_hex(base_hue, surf_chroma, 29.0)
+    surface_container_high = hct_hex(base_hue, surf_chroma, 34.0)
+    surface_container_highest = hct_hex(base_hue, surf_chroma, 40.0)
+    surface_variant = hct_hex(base_hue, surf_chroma * 0.75, 36.0)
     on_surface = "#FFFFFF"
 
     on_surface_variant = mix_hex(on_surface, surface, 0.22)
 
     accent_chroma = max(55.0, min(90.0, seed.chroma))
     primary_tone = 82.0 if is_light_text else 32.0
-    primary = hct_hex(seed.hue, accent_chroma, primary_tone)
+    primary = hct_hex(base_hue, accent_chroma, primary_tone)
     on_primary, _ = best_on_color(primary)
 
-    primary_container_tone = 28.0 if is_light_text else 86.0
-    primary_container = hct_hex(seed.hue, max(40.0, seed.chroma * 0.75), primary_container_tone)
+    primary_container_tone = 34.0 if is_light_text else 86.0
+    primary_container = hct_hex(base_hue, max(45.0, seed.chroma * 0.8), primary_container_tone)
     on_primary_container, _ = best_on_color(primary_container)
 
-    sec_hue = sanitize_degrees_double(comp_hue + 30.0)
-    secondary = hct_hex(sec_hue, surf_chroma * 0.7, 78.0 if is_light_text else 34.0)
+    sec_hue = base_hue
+    secondary = hct_hex(sec_hue, surf_chroma * 0.65, 74.0 if is_light_text else 34.0)
     on_secondary, _ = best_on_color(secondary)
-    secondary_container = hct_hex(sec_hue, surf_chroma * 0.55, 32.0 if is_light_text else 84.0)
+    secondary_container = hct_hex(sec_hue, surf_chroma * 0.55, 31.0 if is_light_text else 84.0)
     on_secondary_container, _ = best_on_color(secondary_container)
 
-    ter_hue = sanitize_degrees_double(seed.hue + 45.0)
-    tertiary = hct_hex(ter_hue, accent_chroma * 0.85, 80.0 if is_light_text else 34.0)
+    ter_hue = base_hue
+    tertiary = hct_hex(ter_hue, surf_chroma * 0.50, 88.0 if is_light_text else 34.0)
     on_tertiary, _ = best_on_color(tertiary)
-    tertiary_container = hct_hex(ter_hue, accent_chroma * 0.65, 30.0 if is_light_text else 86.0)
+    tertiary_container = hct_hex(ter_hue, surf_chroma * 0.45, 38.0 if is_light_text else 86.0)
     on_tertiary_container, _ = best_on_color(tertiary_container)
 
     error = "#FFB4AB" if is_light_text else "#BA1A1A"
@@ -212,7 +212,7 @@ def build_complementary_roles(seed: Hct) -> tuple[dict[str, str], bool]:
         "surface_tint": primary,
         "shadow": "#000000",
         "scrim": "#000000",
-        "source_color": hct_hex(comp_hue, surf_chroma, 42.0),
+        "source_color": hct_hex(base_hue, surf_chroma, 26.0),
     }
     return roles, is_light_text
 
