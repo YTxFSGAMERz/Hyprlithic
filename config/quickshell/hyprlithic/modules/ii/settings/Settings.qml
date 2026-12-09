@@ -26,35 +26,44 @@ Scope {
 
     Dashboard {}
 
-    PanelWindow {
-        id: panelWindow
-        visible: GlobalStates.settingsOpen && Config.options.settings.style !== "dashboard"
+    Loader {
+        id: settingsLoader
+        active: GlobalStates.settingsOpen && Config.options.settings.style !== "dashboard"
 
-        function hide() {
-            GlobalStates.settingsOpen = false;
-        }
+        sourceComponent: PanelWindow {
+            id: panelWindow
+            visible: true
 
-        exclusiveZone: 0
-        WlrLayershell.namespace: "quickshell:settings"
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: GlobalStates.settingsOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-        color: "transparent"
-
-        anchors {
-            top: true
-            bottom: true
-            left: true
-            right: true
-        }
-
-        onVisibleChanged: {
-            if (visible) {
-                GlobalFocusGrab.addDismissable(panelWindow);
-                settingsWindow.userMoved = false;
-            } else {
-                GlobalFocusGrab.removeDismissable(panelWindow);
+            function hide() {
+                GlobalStates.settingsOpen = false;
             }
-        }
+
+            exclusiveZone: 0
+            WlrLayershell.namespace: "quickshell:settings"
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.keyboardFocus: GlobalStates.settingsOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+            color: "transparent"
+
+            anchors {
+                top: true
+                bottom: true
+                left: true
+                right: true
+            }
+
+            onVisibleChanged: {
+                if (visible) {
+                    GlobalFocusGrab.addDismissable(panelWindow);
+                    settingsWindow.userMoved = false;
+                } else {
+                    GlobalFocusGrab.removeDismissable(panelWindow);
+                }
+            }
+
+            Component.onDestruction: {
+                GlobalFocusGrab.removeDismissable(panelWindow);
+                GlobalStates.currentPageInstance = null;
+            }
 
         Connections {
             target: GlobalFocusGrab
@@ -97,8 +106,13 @@ Scope {
             property bool userMoved: false
             anchors.centerIn: userMoved ? undefined : parent
 
-            opacity: GlobalStates.settingsOpen ? 1 : 0
-            scale: GlobalStates.settingsOpen ? 1 : 0.95
+            opacity: 0
+            scale: 0.95
+
+            Component.onCompleted: {
+                opacity = 1;
+                scale = 1;
+            }
 
             Behavior on opacity {
                 NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
@@ -160,9 +174,10 @@ Scope {
                 }
             }
 
-            SettingsContent {
-                id: settingsContent
-                anchors.fill: parent
+                SettingsContent {
+                    id: settingsContent
+                    anchors.fill: parent
+                }
             }
         }
     }

@@ -28,13 +28,6 @@ Item {
             cardRadius: parent.radius
             tint: Appearance.colors.colUiBackground
         }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: parent.radius
-            visible: Config.options.background.widgets.glass.enable
-            color: ColorUtils.transparentize(Appearance.colors.colLayer0Base, 0.55)
-        }
     }
 
     ColumnLayout {

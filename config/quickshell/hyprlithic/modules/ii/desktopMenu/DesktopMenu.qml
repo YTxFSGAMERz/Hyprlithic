@@ -59,6 +59,13 @@ Scope {
         onTriggered: Quickshell.execDetached(["qs", "-p", Quickshell.shellPath(""), "ipc", "call", "region", "screenshot"])
     }
 
+    function closeAndRun(fn) {
+        Qt.callLater(() => {
+            GlobalStates.desktopMenuOpen = false
+            if (fn) fn()
+        })
+    }
+
     // Menu window
     Loader {
         active: GlobalStates.desktopMenuOpen
@@ -84,8 +91,6 @@ Scope {
             property Component openSubmenuComponent: null
             property real submenuAnchorY: 0
             property real submenuWidth: 284
-
-            Keys.onEscapePressed: GlobalStates.desktopMenuOpen = false
 
             Timer {
                 id: submenuCloseTimer
@@ -126,6 +131,8 @@ Scope {
                     menuCard.forceActiveFocus()
                 }
 
+                Keys.onEscapePressed: GlobalStates.desktopMenuOpen = false
+
                 Behavior on scale {
                     animation: Appearance.animation.elementMoveEnter.numberAnimation.createObject(this)
                 }
@@ -138,13 +145,6 @@ Scope {
                     glassEnabled: Config.options.background.widgets.glass.enable
                     cardRadius: menuCard.radius
                     tint: Appearance.colors.colUiBackground
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: menuCard.radius
-                    visible: Config.options.background.widgets.glass.enable
-                    color: ColorUtils.transparentize(Appearance.colors.colLayer0Base, 0.55)
                 }
 
                 MouseArea {
@@ -282,22 +282,20 @@ Scope {
                                 onClicked: {
                                     switch (entryRoot.modelData.kind) {
                                     case "newFolder":
-                                        GlobalStates.desktopMenuOpen = false
-                                        root.createNewFolder()
+                                        root.closeAndRun(() => root.createNewFolder())
                                         break
                                     case "files":
-                                        GlobalStates.desktopMenuOpen = false
-                                        Quickshell.execDetached(["nautilus", root.desktopDir])
+                                        root.closeAndRun(() => Quickshell.execDetached(["nautilus", root.desktopDir]))
                                         break
                                     case "terminal":
-                                        GlobalStates.desktopMenuOpen = false
-                                        Quickshell.execDetached(["kitty", "-1", "--directory", root.desktopDir])
+                                        root.closeAndRun(() => Quickshell.execDetached(["kitty", "-1", "--directory", root.desktopDir]))
                                         break
                                     case "dropshelf":
-                                        GlobalStates.desktopMenuOpen = false
-                                        GlobalStates.dropShelfX = GlobalStates.desktopMenuX
-                                        GlobalStates.dropShelfY = GlobalStates.desktopMenuY
-                                        GlobalStates.dropShelfOpen = true
+                                        root.closeAndRun(() => {
+                                            GlobalStates.dropShelfX = GlobalStates.desktopMenuX
+                                            GlobalStates.dropShelfY = GlobalStates.desktopMenuY
+                                            GlobalStates.dropShelfOpen = true
+                                        })
                                         break
                                     case "widgets":
                                         submenuCloseTimer.stop()
@@ -305,29 +303,24 @@ Scope {
                                         menuWindow.openSubmenuComponent = menuWindow.openSubmenuComponent === null ? widgetsSubmenu : null
                                         break
                                     case "toggleTheme":
-                                        GlobalStates.desktopMenuOpen = false
-                                        Quickshell.execDetached([
+                                        root.closeAndRun(() => Quickshell.execDetached([
                                             Directories.wallpaperSwitchScriptPath,
                                             "--mode",
                                             Appearance.m3colors.darkmode ? "light" : "dark",
                                             "--noswitch"
-                                        ])
+                                        ]))
                                         break
                                     case "screenshot":
-                                        GlobalStates.desktopMenuOpen = false
-                                        screenshotDelay.restart()
+                                        root.closeAndRun(() => screenshotDelay.restart())
                                         break
                                     case "settings":
-                                        GlobalStates.desktopMenuOpen = false
-                                        GlobalStates.settingsOpen = true
+                                        root.closeAndRun(() => { GlobalStates.settingsOpen = true })
                                         break
                                     case "lock":
-                                        GlobalStates.desktopMenuOpen = false
-                                        GlobalStates.screenLocked = true
+                                        root.closeAndRun(() => { GlobalStates.screenLocked = true })
                                         break
                                     case "power":
-                                        GlobalStates.desktopMenuOpen = false
-                                        GlobalStates.sessionOpen = true
+                                        root.closeAndRun(() => { GlobalStates.sessionOpen = true })
                                         break
                                     }
                                 }

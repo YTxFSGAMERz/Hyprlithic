@@ -32,13 +32,13 @@ QtObject {
     }
 
     readonly property var glassDefaults: ({
-        tintStrength: 0.3,
-        rimWidth: 16,
-        pull: 26,
-        split: 0.06,
-        haze: 3,
-        vividness: 1.3,
-        sheen: 0.55
+        tintStrength: 0.1,
+        rimWidth: 18,
+        pull: 32,
+        split: 0.08,
+        haze: 2,
+        vividness: 1.35,
+        sheen: 0.75
     })
 
     function glassSlider(prop, scale, from, to) {

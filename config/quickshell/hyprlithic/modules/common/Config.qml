@@ -300,13 +300,13 @@ Singleton {
                     property JsonObject glass: JsonObject {
                         property bool enable: false
                         property string tint: "transparent"
-                        property real tintStrength: 0.3
-                        property real rimWidth: 16
-                        property real pull: 26
-                        property real split: 0.06
-                        property real haze: 3
-                        property real vividness: 1.3
-                        property real sheen: 0.55
+                        property real tintStrength: 0.1
+                        property real rimWidth: 18
+                        property real pull: 32
+                        property real split: 0.08
+                        property real haze: 2
+                        property real vividness: 1.35
+                        property real sheen: 0.75
                     }
                     property bool shadow: true
                     property list<string> menuHidden: []

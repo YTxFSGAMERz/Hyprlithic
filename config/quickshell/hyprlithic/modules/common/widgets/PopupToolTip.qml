@@ -24,16 +24,6 @@ Item {
     property var anchorEdges: Edges.Top
     property var anchorGravity: anchorEdges
 
-    property Item contentItem: StyledToolTipContent {
-        id: contentItem
-        anchors.centerIn: parent
-        text: root.text
-        shown: false
-        Component.onCompleted: shown = true
-        horizontalPadding: root.horizontalPadding
-        verticalPadding: root.verticalPadding
-    }
-
     Loader {
         id: tooltipLoader
         anchors.fill: parent
@@ -51,10 +41,18 @@ Item {
             }
 
             color: "transparent"
-            implicitWidth: root.contentItem.implicitWidth + root.horizontalMargin * 2
-            implicitHeight: root.contentItem.implicitHeight + root.verticalMargin * 2
+            implicitWidth: tooltipContent.implicitWidth + root.horizontalMargin * 2
+            implicitHeight: tooltipContent.implicitHeight + root.verticalMargin * 2
 
-            data: [root.contentItem]
+            StyledToolTipContent {
+                id: tooltipContent
+                anchors.centerIn: parent
+                text: root.text
+                shown: false
+                Component.onCompleted: shown = true
+                horizontalPadding: root.horizontalPadding
+                verticalPadding: root.verticalPadding
+            }
         }
     }
 }
