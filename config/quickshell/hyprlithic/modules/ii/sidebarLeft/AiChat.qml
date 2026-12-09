@@ -90,13 +90,45 @@ Item {
         },
         {
             name: "key",
-            description: Translation.tr("Set API key"),
+            description: Translation.tr("Set API key or token"),
             execute: args => {
                 if (args[0] == "get") {
                     Ai.printApiKey();
                 } else {
                     Ai.setApiKey(args[0]);
                 }
+            }
+        },
+        {
+            name: "token",
+            description: Translation.tr("Set Bearer / custom header token"),
+            execute: args => {
+                if (args[0] == "get") {
+                    Ai.printApiKey();
+                } else {
+                    Ai.setApiKey(args[0]);
+                }
+            }
+        },
+        {
+            name: "oauth",
+            description: Translation.tr("Sign in with OAuth2 (browser PKCE / device code)"),
+            execute: args => {
+                Ai.startOAuth2();
+            }
+        },
+        {
+            name: "login",
+            description: Translation.tr("Sign in with OAuth2"),
+            execute: args => {
+                Ai.startOAuth2();
+            }
+        },
+        {
+            name: "logout",
+            description: Translation.tr("Clear stored OAuth2 token / API key for current model"),
+            execute: args => {
+                Ai.logoutAuth();
             }
         },
         {
@@ -337,9 +369,23 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
                     spacing: 10
 
                     StatusItem {
-                        icon: Ai.currentModelHasApiKey ? "key" : "key_off"
+                        readonly property var curModel: Ai.models[Ai.currentModelId]
+                        readonly property bool isOAuth: curModel?.auth_type === "oauth2_pkce" || curModel?.auth_type === "oauth2_device"
+                        icon: !curModel?.requires_key || curModel?.auth_type === "none"
+                            ? "lock_open"
+                            : (Ai.currentModelHasApiKey ? (isOAuth ? "verified_user" : "key") : "key_off")
                         statusText: ""
-                        description: Ai.currentModelHasApiKey ? Translation.tr("API key is set\nChange with /key YOUR_API_KEY") : Translation.tr("No API key\nSet it with /key YOUR_API_KEY")
+                        description: !curModel?.requires_key || curModel?.auth_type === "none"
+                            ? Translation.tr("No authentication required")
+                            : Ai.currentModelHasApiKey
+                                ? (isOAuth ? Translation.tr("OAuth2 connected\nSign out with /logout") : Translation.tr("API key / token is set\nChange with /key or /token"))
+                                : (isOAuth ? Translation.tr("Not signed in\nClick here or run /oauth to sign in") : Translation.tr("No API key\nSet it with /key YOUR_API_KEY"))
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: parent.isOAuth && !Ai.currentModelHasApiKey
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: Ai.startOAuth2()
+                        }
                     }
                     StatusSeparator {}
                     StatusItem {
@@ -425,58 +471,66 @@ Inline w/ backslash and round brackets \\(e^{i\\pi} + 1 = 0\\)
             showArrows: root.suggestionList.length > 1
         }
 
-        FlowButtonGroup { // Suggestions
-            id: suggestions
+        Flickable {
             visible: root.suggestionList.length > 0 && messageInputField.text.length > 0
-            property int selectedIndex: 0
             Layout.fillWidth: true
-            spacing: 5
+            Layout.preferredHeight: Math.min(200, suggestions.implicitHeight)
+            contentWidth: width
+            contentHeight: suggestions.implicitHeight
+            clip: true
 
-            Repeater {
-                id: suggestionRepeater
-                model: {
-                    suggestions.selectedIndex = 0;
-                    return root.suggestionList.slice(0, 10);
-                }
-                delegate: ApiCommandButton {
-                    id: commandButton
-                    colBackground: suggestions.selectedIndex === index ? Appearance.colors.colSecondaryContainerHover : Appearance.colors.colSecondaryContainer
-                    bounce: false
-                    contentItem: StyledText {
-                        font.pixelSize: Appearance.font.pixelSize.small
-                        color: Appearance.m3colors.m3onSurface
-                        horizontalAlignment: Text.AlignHCenter
-                        text: modelData.displayName ?? modelData.name
+            FlowButtonGroup { // Suggestions
+                id: suggestions
+                width: parent.width
+                property int selectedIndex: 0
+                spacing: 5
+
+                Repeater {
+                    id: suggestionRepeater
+                    model: {
+                        suggestions.selectedIndex = 0;
+                        return root.suggestionList.slice(0, 60);
                     }
+                    delegate: ApiCommandButton {
+                        id: commandButton
+                        colBackground: suggestions.selectedIndex === index ? Appearance.colors.colSecondaryContainerHover : Appearance.colors.colSecondaryContainer
+                        bounce: false
+                        contentItem: StyledText {
+                            font.pixelSize: Appearance.font.pixelSize.small
+                            color: Appearance.m3colors.m3onSurface
+                            horizontalAlignment: Text.AlignHCenter
+                            text: modelData.displayName ?? modelData.name
+                        }
 
-                    onHoveredChanged: {
-                        if (commandButton.hovered) {
-                            suggestions.selectedIndex = index;
+                        onHoveredChanged: {
+                            if (commandButton.hovered) {
+                                suggestions.selectedIndex = index;
+                            }
+                        }
+                        onClicked: {
+                            suggestions.acceptSuggestion(modelData.name);
                         }
                     }
-                    onClicked: {
-                        suggestions.acceptSuggestion(modelData.name);
+                }
+
+                function acceptSuggestion(word) {
+                    const words = messageInputField.text.trim().split(/\s+/);
+                    if (words.length > 0) {
+                        words[words.length - 1] = word;
+                    } else {
+                        words.push(word);
                     }
+                    const updatedText = words.join(" ") + " ";
+                    messageInputField.text = updatedText;
+                    messageInputField.cursorPosition = messageInputField.text.length;
+                    messageInputField.forceActiveFocus();
                 }
-            }
 
-            function acceptSuggestion(word) {
-                const words = messageInputField.text.trim().split(/\s+/);
-                if (words.length > 0) {
-                    words[words.length - 1] = word;
-                } else {
-                    words.push(word);
-                }
-                const updatedText = words.join(" ") + " ";
-                messageInputField.text = updatedText;
-                messageInputField.cursorPosition = messageInputField.text.length;
-                messageInputField.forceActiveFocus();
-            }
-
-            function acceptSelectedWord() {
-                if (suggestions.selectedIndex >= 0 && suggestions.selectedIndex < suggestionRepeater.count) {
-                    const word = root.suggestionList[suggestions.selectedIndex].name;
-                    suggestions.acceptSuggestion(word);
+                function acceptSelectedWord() {
+                    if (suggestions.selectedIndex >= 0 && suggestions.selectedIndex < suggestionRepeater.count) {
+                        const word = root.suggestionList[suggestions.selectedIndex].name;
+                        suggestions.acceptSuggestion(word);
+                    }
                 }
             }
         }

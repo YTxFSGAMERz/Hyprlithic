@@ -23,8 +23,10 @@ Singleton {
     property Component geminiApiStrategy: GeminiApiStrategy {}
     property Component openaiApiStrategy: OpenAiApiStrategy {}
     property Component mistralApiStrategy: MistralApiStrategy {}
+    property Component anthropicApiStrategy: AnthropicApiStrategy {}
     readonly property string interfaceRole: "interface"
     readonly property string apiKeyEnvVarName: "API_KEY"
+    readonly property string oauthScriptPath: `${CF.FileUtils.trimFileProtocol(Directories.scriptPath)}/ai/oauth2_login.py`
 
     signal responseFinished()
 
@@ -41,13 +43,19 @@ Singleton {
     property var messageIDs: []
     property var messageByID: ({})
     readonly property var apiKeys: KeyringStorage.keyringData?.apiKeys ?? {}
+    readonly property var oauthTokens: KeyringStorage.keyringData?.oauthTokens ?? {}
     readonly property var apiKeysLoaded: KeyringStorage.loaded
+    function getCredential(model) {
+        if (!model || !model.requires_key || model.auth_type === "none") return "";
+        const tok = root.oauthTokens?.[model.key_id]?.access_token;
+        if (tok && tok.length > 0) return tok;
+        return root.apiKeys?.[model.key_id] ?? "";
+    }
     readonly property bool currentModelHasApiKey: {
         const model = models[currentModelId];
-        if (!model || !model.requires_key) return true;
+        if (!model || !model.requires_key || model.auth_type === "none") return true;
         if (!apiKeysLoaded) return false;
-        const key = apiKeys[model.key_id];
-        return (key?.length > 0);
+        return root.getCredential(model).length > 0;
     }
     property var postResponseHook
     property real temperature: Persistent.states?.ai?.temperature ?? 0.5
@@ -233,6 +241,11 @@ Singleton {
             ],
             "search": [],
             "none": [],
+        },
+        "anthropic": {
+            "functions": [],
+            "search": [],
+            "none": [],
         }
     }
     property list<var> availableTools: Object.keys(root.tools[models[currentModelId]?.api_format])
@@ -307,6 +320,556 @@ Singleton {
             "key_get_description": Translation.tr("**Instructions**: Log into Mistral account, go to Keys on the sidebar, click Create new key"),
             "api_format": "mistral",
         }),
+        "gpt-4o": aiModelComponent.createObject(this, {
+            "name": "GPT-4o",
+            "icon": "openai-symbolic",
+            "description": Translation.tr("Online | OpenAI's flagship multimodal model"),
+            "homepage": "https://platform.openai.com",
+            "endpoint": "https://api.openai.com/v1/chat/completions",
+            "model": "gpt-4o",
+            "requires_key": true,
+            "key_id": "openai",
+            "key_get_link": "https://platform.openai.com/api-keys",
+            "key_get_description": Translation.tr("**Instructions**: Sign in to OpenAI Platform -> API Keys -> Create new secret key"),
+            "api_format": "openai",
+            "auth_type": "bearer",
+        }),
+        "gpt-4.1": aiModelComponent.createObject(this, {
+            "name": "GPT-4.1",
+            "icon": "openai-symbolic",
+            "description": Translation.tr("Online | OpenAI's latest coding & reasoning model"),
+            "homepage": "https://platform.openai.com",
+            "endpoint": "https://api.openai.com/v1/chat/completions",
+            "model": "gpt-4.1",
+            "requires_key": true,
+            "key_id": "openai",
+            "key_get_link": "https://platform.openai.com/api-keys",
+            "key_get_description": Translation.tr("**Instructions**: Sign in to OpenAI Platform -> API Keys -> Create new secret key"),
+            "api_format": "openai",
+            "auth_type": "bearer",
+        }),
+        "o3-mini": aiModelComponent.createObject(this, {
+            "name": "o3-mini",
+            "icon": "openai-symbolic",
+            "description": Translation.tr("Online | OpenAI's fast reasoning model"),
+            "homepage": "https://platform.openai.com",
+            "endpoint": "https://api.openai.com/v1/chat/completions",
+            "model": "o3-mini",
+            "requires_key": true,
+            "key_id": "openai",
+            "key_get_link": "https://platform.openai.com/api-keys",
+            "key_get_description": Translation.tr("**Instructions**: Sign in to OpenAI Platform -> API Keys -> Create new secret key"),
+            "api_format": "openai",
+            "auth_type": "bearer",
+        }),
+        "claude-sonnet-4": aiModelComponent.createObject(this, {
+            "name": "Claude Sonnet 4",
+            "icon": "anthropic-symbolic",
+            "description": Translation.tr("Online | Anthropic's balanced coding & reasoning model"),
+            "homepage": "https://console.anthropic.com",
+            "endpoint": "https://api.anthropic.com/v1/messages",
+            "model": "claude-sonnet-4-20250514",
+            "requires_key": true,
+            "key_id": "anthropic",
+            "key_get_link": "https://console.anthropic.com/settings/keys",
+            "key_get_description": Translation.tr("**Instructions**: Log into Anthropic Console -> API Keys -> Create Key"),
+            "api_format": "anthropic",
+            "auth_type": "api_key",
+        }),
+        "claude-3-5-haiku": aiModelComponent.createObject(this, {
+            "name": "Claude 3.5 Haiku",
+            "icon": "anthropic-symbolic",
+            "description": Translation.tr("Online | Anthropic's fast, lightweight model"),
+            "homepage": "https://console.anthropic.com",
+            "endpoint": "https://api.anthropic.com/v1/messages",
+            "model": "claude-3-5-haiku-latest",
+            "requires_key": true,
+            "key_id": "anthropic",
+            "key_get_link": "https://console.anthropic.com/settings/keys",
+            "key_get_description": Translation.tr("**Instructions**: Log into Anthropic Console -> API Keys -> Create Key"),
+            "api_format": "anthropic",
+            "auth_type": "api_key",
+        }),
+        "openrouter-auto": aiModelComponent.createObject(this, {
+            "name": "OpenRouter Auto",
+            "icon": "openrouter-symbolic",
+            "description": Translation.tr("Online | OpenRouter gateway (supports OAuth2 PKCE or API key)"),
+            "homepage": "https://openrouter.ai",
+            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+            "model": "openrouter/auto",
+            "requires_key": true,
+            "key_id": "openrouter",
+            "key_get_link": "https://openrouter.ai/keys",
+            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+            "api_format": "openai",
+            "auth_type": "oauth2_pkce",
+            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+            "oauth_config": ({
+                "provider": "OpenRouter",
+                "auth_url": "https://openrouter.ai/auth",
+                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                "token_form": false
+            }),
+        }),
+        "openrouter-free": aiModelComponent.createObject(this, {
+            "name": "OpenRouter Free Router",
+            "icon": "openrouter-symbolic",
+            "description": Translation.tr("Online | Auto-routes to available free models on OpenRouter"),
+            "homepage": "https://openrouter.ai",
+            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+            "model": "openrouter/free",
+            "requires_key": true,
+            "key_id": "openrouter",
+            "key_get_link": "https://openrouter.ai/keys",
+            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+            "api_format": "openai",
+            "auth_type": "oauth2_pkce",
+            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+            "oauth_config": ({
+                "provider": "OpenRouter",
+                "auth_url": "https://openrouter.ai/auth",
+                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                "token_form": false
+            }),
+        }),
+        "openrouter-gemma-4-31b": aiModelComponent.createObject(this, {
+            "name": "Gemma 4 31B (Free)",
+            "icon": "google-gemini-symbolic",
+            "description": Translation.tr("Online | Free Google Gemma 4 31B via OpenRouter"),
+            "homepage": "https://openrouter.ai",
+            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+            "model": "google/gemma-4-31b-it:free",
+            "requires_key": true,
+            "key_id": "openrouter",
+            "key_get_link": "https://openrouter.ai/keys",
+            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+            "api_format": "openai",
+            "auth_type": "oauth2_pkce",
+            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+            "oauth_config": ({
+                "provider": "OpenRouter",
+                "auth_url": "https://openrouter.ai/auth",
+                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                "token_form": false
+            }),
+        }),
+        "openrouter-gemma-4-26b": aiModelComponent.createObject(this, {
+            "name": "Gemma 4 26B A4B (Free)",
+            "icon": "google-gemini-symbolic",
+            "description": Translation.tr("Online | Free Google Gemma 4 26B MoE via OpenRouter"),
+            "homepage": "https://openrouter.ai",
+            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+            "model": "google/gemma-4-26b-a4b-it:free",
+            "requires_key": true,
+            "key_id": "openrouter",
+            "key_get_link": "https://openrouter.ai/keys",
+            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+            "api_format": "openai",
+            "auth_type": "oauth2_pkce",
+            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+            "oauth_config": ({
+                "provider": "OpenRouter",
+                "auth_url": "https://openrouter.ai/auth",
+                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                "token_form": false
+            }),
+        }),
+        "openrouter-nemotron-ultra": aiModelComponent.createObject(this, {
+            "name": "Nemotron 3 Ultra 550B (Free)",
+            "icon": "openrouter-symbolic",
+            "description": Translation.tr("Online | Free NVIDIA Nemotron 3 Ultra 550B via OpenRouter"),
+            "homepage": "https://openrouter.ai",
+            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+            "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+            "requires_key": true,
+            "key_id": "openrouter",
+            "key_get_link": "https://openrouter.ai/keys",
+            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+            "api_format": "openai",
+            "auth_type": "oauth2_pkce",
+            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+            "oauth_config": ({
+                "provider": "OpenRouter",
+                "auth_url": "https://openrouter.ai/auth",
+                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                "token_form": false
+            }),
+        }),
+        "openrouter-nemotron-super-vl": aiModelComponent.createObject(this, {
+            "name": "Nemotron 3.5 Super VL (Free)",
+            "icon": "openrouter-symbolic",
+            "description": Translation.tr("Online | Free NVIDIA Nemotron 3.5 Super VL via OpenRouter"),
+            "homepage": "https://openrouter.ai",
+            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+            "model": "nvidia/nemotron-3.5-super-vl:free",
+            "requires_key": true,
+            "key_id": "openrouter",
+            "key_get_link": "https://openrouter.ai/keys",
+            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+            "api_format": "openai",
+            "auth_type": "oauth2_pkce",
+            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+            "oauth_config": ({
+                "provider": "OpenRouter",
+                "auth_url": "https://openrouter.ai/auth",
+                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                "token_form": false
+            }),
+        }),
+        "openrouter-nemotron-lightning": aiModelComponent.createObject(this, {
+            "name": "Nemotron 3.5 Lightning (Free)",
+            "icon": "openrouter-symbolic",
+            "description": Translation.tr("Online | Free fast NVIDIA Nemotron 3.5 Lightning via OpenRouter"),
+            "homepage": "https://openrouter.ai",
+            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+            "model": "nvidia/nemotron-3.5-lightning:free",
+            "requires_key": true,
+            "key_id": "openrouter",
+            "key_get_link": "https://openrouter.ai/keys",
+            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+            "api_format": "openai",
+            "auth_type": "oauth2_pkce",
+            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+            "oauth_config": ({
+                "provider": "OpenRouter",
+                "auth_url": "https://openrouter.ai/auth",
+                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                "token_form": false
+            }),
+        }),
+        "openrouter-nemotron-nano": aiModelComponent.createObject(this, {
+            "name": "Nemotron 3 Nano Omni (Free)",
+            "icon": "openrouter-symbolic",
+            "description": Translation.tr("Online | Free NVIDIA Nemotron 3 Nano Omni reasoning via OpenRouter"),
+            "homepage": "https://openrouter.ai",
+            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+            "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+            "requires_key": true,
+            "key_id": "openrouter",
+            "key_get_link": "https://openrouter.ai/keys",
+            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+            "api_format": "openai",
+            "auth_type": "oauth2_pkce",
+            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+            "oauth_config": ({
+                "provider": "OpenRouter",
+                "auth_url": "https://openrouter.ai/auth",
+                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                "token_form": false
+            }),
+        }),
+        "openrouter-muse-ember": aiModelComponent.createObject(this, {
+            "name": "Meta Muse Ember 1.1 (Free)",
+            "icon": "meta-symbolic",
+            "description": Translation.tr("Online | Free Meta Muse Ember 1.1 via OpenRouter"),
+            "homepage": "https://openrouter.ai",
+            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+            "model": "meta/muse-ember-1.1:free",
+            "requires_key": true,
+            "key_id": "openrouter",
+            "key_get_link": "https://openrouter.ai/keys",
+            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+            "api_format": "openai",
+            "auth_type": "oauth2_pkce",
+            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+            "oauth_config": ({
+                "provider": "OpenRouter",
+                "auth_url": "https://openrouter.ai/auth",
+                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                "token_form": false
+            }),
+        }),
+        "openrouter-lfm3": aiModelComponent.createObject(this, {
+            "name": "Liquid LFM3-1.7B (Free)",
+            "icon": "openrouter-symbolic",
+            "description": Translation.tr("Online | Free LiquidAI LFM3-1.7B via OpenRouter"),
+            "homepage": "https://openrouter.ai",
+            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+            "model": "liquid/lfm-3-1.7b:free",
+            "requires_key": true,
+            "key_id": "openrouter",
+            "key_get_link": "https://openrouter.ai/keys",
+            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+            "api_format": "openai",
+            "auth_type": "oauth2_pkce",
+            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+            "oauth_config": ({
+                "provider": "OpenRouter",
+                "auth_url": "https://openrouter.ai/auth",
+                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                "token_form": false
+            }),
+        }),
+        "openrouter-flint": aiModelComponent.createObject(this, {
+            "name": "Recursive Flint 1.1 (Free)",
+            "icon": "openrouter-symbolic",
+            "description": Translation.tr("Online | Free Recursive Flint 1.1 via OpenRouter"),
+            "homepage": "https://openrouter.ai",
+            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+            "model": "recursive/flint-v1.1:free",
+            "requires_key": true,
+            "key_id": "openrouter",
+            "key_get_link": "https://openrouter.ai/keys",
+            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+            "api_format": "openai",
+            "auth_type": "oauth2_pkce",
+            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+            "oauth_config": ({
+                "provider": "OpenRouter",
+                "auth_url": "https://openrouter.ai/auth",
+                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                "token_form": false
+            }),
+        }),
+        "openrouter-particle-1": aiModelComponent.createObject(this, {
+            "name": "Particle-1 (Free)",
+            "icon": "openrouter-symbolic",
+            "description": Translation.tr("Online | Free Particle AI Particle-1 via OpenRouter"),
+            "homepage": "https://openrouter.ai",
+            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+            "model": "particle-ai/particle-1:free",
+            "requires_key": true,
+            "key_id": "openrouter",
+            "key_get_link": "https://openrouter.ai/keys",
+            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+            "api_format": "openai",
+            "auth_type": "oauth2_pkce",
+            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+            "oauth_config": ({
+                "provider": "OpenRouter",
+                "auth_url": "https://openrouter.ai/auth",
+                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                "token_form": false
+            }),
+        }),
+        "openrouter-scaledown-toolcall": aiModelComponent.createObject(this, {
+            "name": "ScaleDown Toolcall (Free)",
+            "icon": "openrouter-symbolic",
+            "description": Translation.tr("Online | Free ScaleDown Toolcall via OpenRouter"),
+            "homepage": "https://openrouter.ai",
+            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+            "model": "scaledown/toolcall:free",
+            "requires_key": true,
+            "key_id": "openrouter",
+            "key_get_link": "https://openrouter.ai/keys",
+            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+            "api_format": "openai",
+            "auth_type": "oauth2_pkce",
+            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+            "oauth_config": ({
+                "provider": "OpenRouter",
+                "auth_url": "https://openrouter.ai/auth",
+                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                "token_form": false
+            }),
+        }),
+        "pollinations-openai": aiModelComponent.createObject(this, {
+            "name": "Pollinations OpenAI (Free, No Key)",
+            "icon": "openai-symbolic",
+            "description": Translation.tr("Online | 100% free zero-auth model via Pollinations.ai"),
+            "homepage": "https://pollinations.ai",
+            "endpoint": "https://text.pollinations.ai/openai",
+            "model": "openai",
+            "requires_key": false,
+            "auth_type": "none",
+            "api_format": "openai",
+        }),
+        "pollinations-deepseek": aiModelComponent.createObject(this, {
+            "name": "Pollinations DeepSeek R1 (Free, No Key)",
+            "icon": "deepseek-symbolic",
+            "description": Translation.tr("Online | 100% free zero-auth DeepSeek reasoning via Pollinations.ai"),
+            "homepage": "https://pollinations.ai",
+            "endpoint": "https://text.pollinations.ai/openai",
+            "model": "deepseek-reasoning",
+            "requires_key": false,
+            "auth_type": "none",
+            "api_format": "openai",
+        }),
+        "pollinations-mistral": aiModelComponent.createObject(this, {
+            "name": "Pollinations Mistral (Free, No Key)",
+            "icon": "mistral-symbolic",
+            "description": Translation.tr("Online | 100% free zero-auth Mistral via Pollinations.ai"),
+            "homepage": "https://pollinations.ai",
+            "endpoint": "https://text.pollinations.ai/openai",
+            "model": "mistral",
+            "requires_key": false,
+            "auth_type": "none",
+            "api_format": "openai",
+        }),
+        "pollinations-qwen-coder": aiModelComponent.createObject(this, {
+            "name": "Pollinations Qwen Coder (Free, No Key)",
+            "icon": "qwen-symbolic",
+            "description": Translation.tr("Online | 100% free zero-auth Qwen Coder via Pollinations.ai"),
+            "homepage": "https://pollinations.ai",
+            "endpoint": "https://text.pollinations.ai/openai",
+            "model": "qwen-coder",
+            "requires_key": false,
+            "auth_type": "none",
+            "api_format": "openai",
+        }),
+        "gh-models-gpt-4o": aiModelComponent.createObject(this, {
+            "name": "GitHub Models GPT-4o (Free Tier)",
+            "icon": "github-symbolic",
+            "description": Translation.tr("Online | Free-tier GPT-4o via GitHub Models (use GitHub PAT with /token)"),
+            "homepage": "https://github.com/marketplace/models",
+            "endpoint": "https://models.inference.ai.azure.com/chat/completions",
+            "model": "gpt-4o",
+            "requires_key": true,
+            "key_id": "github_models",
+            "key_get_link": "https://github.com/settings/tokens",
+            "key_get_description": Translation.tr("**Instructions**: Create a GitHub Personal Access Token (no special scopes needed for GitHub Models) and set it with `/token`"),
+            "api_format": "openai",
+            "auth_type": "bearer",
+        }),
+        "gh-models-deepseek-r1": aiModelComponent.createObject(this, {
+            "name": "GitHub Models DeepSeek R1 (Free Tier)",
+            "icon": "deepseek-symbolic",
+            "description": Translation.tr("Online | Free-tier DeepSeek R1 via GitHub Models (use GitHub PAT with /token)"),
+            "homepage": "https://github.com/marketplace/models",
+            "endpoint": "https://models.inference.ai.azure.com/chat/completions",
+            "model": "DeepSeek-R1",
+            "requires_key": true,
+            "key_id": "github_models",
+            "key_get_link": "https://github.com/settings/tokens",
+            "key_get_description": Translation.tr("**Instructions**: Create a GitHub Personal Access Token and set it with `/token`"),
+            "api_format": "openai",
+            "auth_type": "bearer",
+        }),
+        "cerebras-llama-3.3-70b": aiModelComponent.createObject(this, {
+            "name": "Cerebras Llama 3.3 70B (Free Tier)",
+            "icon": "meta-symbolic",
+            "description": Translation.tr("Online | Ultra-fast free-tier Llama 3.3 70B on Cerebras"),
+            "homepage": "https://cloud.cerebras.ai",
+            "endpoint": "https://api.cerebras.ai/v1/chat/completions",
+            "model": "llama-3.3-70b",
+            "requires_key": true,
+            "key_id": "cerebras",
+            "key_get_link": "https://cloud.cerebras.ai",
+            "key_get_description": Translation.tr("**Instructions**: Sign in to Cerebras Cloud -> API Keys -> Create key"),
+            "api_format": "openai",
+            "auth_type": "api_key",
+        }),
+        "sambanova-llama-3.3-70b": aiModelComponent.createObject(this, {
+            "name": "SambaNova Llama 3.3 70B (Free Tier)",
+            "icon": "meta-symbolic",
+            "description": Translation.tr("Online | Fast free-tier Llama 3.3 70B on SambaNova Cloud"),
+            "homepage": "https://cloud.sambanova.ai",
+            "endpoint": "https://api.sambanova.ai/v1/chat/completions",
+            "model": "Meta-Llama-3.3-70B-Instruct",
+            "requires_key": true,
+            "key_id": "sambanova",
+            "key_get_link": "https://cloud.sambanova.ai/apis",
+            "key_get_description": Translation.tr("**Instructions**: Sign in to SambaNova Cloud -> APIs -> Create API key"),
+            "api_format": "openai",
+            "auth_type": "api_key",
+        }),
+        "copilot-gpt-4o": aiModelComponent.createObject(this, {
+            "name": "Copilot GPT-4o",
+            "icon": "github-symbolic",
+            "description": Translation.tr("Online | GitHub Copilot (OAuth2 Device Flow)"),
+            "homepage": "https://github.com/features/copilot",
+            "endpoint": "https://api.githubcopilot.com/chat/completions",
+            "model": "gpt-4o",
+            "requires_key": true,
+            "key_id": "github_copilot",
+            "key_get_link": "https://github.com/login/device",
+            "key_get_description": Translation.tr("**OAuth2 Device Flow**: Run `/oauth` to sign in with your GitHub Copilot account"),
+            "api_format": "openai",
+            "auth_type": "oauth2_device",
+            "extra_headers": ({ "Copilot-Integration-Id": "vscode-chat", "Editor-Version": "vscode/1.95.0" }),
+            "oauth_config": ({
+                "provider": "GitHub Copilot",
+                "device_code_url": "https://github.com/login/device/code",
+                "token_url": "https://github.com/login/oauth/access_token",
+                "exchange_url": "https://api.github.com/copilot_internal/v2/token",
+                "client_id": "Iv1.b507a08c87ecfe98",
+                "scopes": "read:user"
+            }),
+        }),
+        "groq-llama-3.3-70b": aiModelComponent.createObject(this, {
+            "name": "Groq Llama 3.3 70B",
+            "icon": "groq-symbolic",
+            "description": Translation.tr("Online | Ultra-fast Llama 3.3 70B on Groq"),
+            "homepage": "https://console.groq.com",
+            "endpoint": "https://api.groq.com/openai/v1/chat/completions",
+            "model": "llama-3.3-70b-versatile",
+            "requires_key": true,
+            "key_id": "groq",
+            "key_get_link": "https://console.groq.com/keys",
+            "key_get_description": Translation.tr("**Pricing**: generous free tier.\n\n**Instructions**: Sign in to Groq Console -> API Keys -> Create API Key"),
+            "api_format": "openai",
+            "auth_type": "api_key",
+        }),
+        "groq-llama-3.1-8b": aiModelComponent.createObject(this, {
+            "name": "Groq Llama 3.1 8B Instant",
+            "icon": "groq-symbolic",
+            "description": Translation.tr("Online | Ultra-fast free-tier Llama 3.1 8B on Groq"),
+            "homepage": "https://console.groq.com",
+            "endpoint": "https://api.groq.com/openai/v1/chat/completions",
+            "model": "llama-3.1-8b-instant",
+            "requires_key": true,
+            "key_id": "groq",
+            "key_get_link": "https://console.groq.com/keys",
+            "key_get_description": Translation.tr("**Pricing**: generous free tier.\n\n**Instructions**: Sign in to Groq Console -> API Keys -> Create API Key"),
+            "api_format": "openai",
+            "auth_type": "api_key",
+        }),
+        "groq-qwen3-32b": aiModelComponent.createObject(this, {
+            "name": "Groq Qwen 3 32B",
+            "icon": "groq-symbolic",
+            "description": Translation.tr("Online | Free-tier Qwen 3 32B on Groq"),
+            "homepage": "https://console.groq.com",
+            "endpoint": "https://api.groq.com/openai/v1/chat/completions",
+            "model": "qwen/qwen3-32b",
+            "requires_key": true,
+            "key_id": "groq",
+            "key_get_link": "https://console.groq.com/keys",
+            "key_get_description": Translation.tr("**Pricing**: generous free tier.\n\n**Instructions**: Sign in to Groq Console -> API Keys -> Create API Key"),
+            "api_format": "openai",
+            "auth_type": "api_key",
+        }),
+        "deepseek-chat": aiModelComponent.createObject(this, {
+            "name": "DeepSeek V3",
+            "icon": "deepseek-symbolic",
+            "description": Translation.tr("Online | DeepSeek V3 chat model"),
+            "homepage": "https://platform.deepseek.com",
+            "endpoint": "https://api.deepseek.com/v1/chat/completions",
+            "model": "deepseek-chat",
+            "requires_key": true,
+            "key_id": "deepseek",
+            "key_get_link": "https://platform.deepseek.com/api_keys",
+            "key_get_description": Translation.tr("**Instructions**: Log into DeepSeek Platform -> API Keys -> Create new key"),
+            "api_format": "openai",
+            "auth_type": "api_key",
+        }),
+        "deepseek-reasoner": aiModelComponent.createObject(this, {
+            "name": "DeepSeek R1",
+            "icon": "deepseek-symbolic",
+            "description": Translation.tr("Online | DeepSeek R1 reasoning model"),
+            "homepage": "https://platform.deepseek.com",
+            "endpoint": "https://api.deepseek.com/v1/chat/completions",
+            "model": "deepseek-reasoner",
+            "requires_key": true,
+            "key_id": "deepseek",
+            "key_get_link": "https://platform.deepseek.com/api_keys",
+            "key_get_description": Translation.tr("**Instructions**: Log into DeepSeek Platform -> API Keys -> Create new key"),
+            "api_format": "openai",
+            "auth_type": "api_key",
+        }),
+        "grok-3-mini": aiModelComponent.createObject(this, {
+            "name": "Grok 3 Mini",
+            "icon": "xai-symbolic",
+            "description": Translation.tr("Online | xAI's fast Grok 3 Mini model"),
+            "homepage": "https://console.x.ai",
+            "endpoint": "https://api.x.ai/v1/chat/completions",
+            "model": "grok-3-mini",
+            "requires_key": true,
+            "key_id": "xai",
+            "key_get_link": "https://console.x.ai",
+            "key_get_description": Translation.tr("**Instructions**: Log into xAI Console -> API Keys -> Create key"),
+            "api_format": "openai",
+            "auth_type": "api_key",
+        }),
     }
     property var modelList: Object.keys(root.models)
     property var currentModelId: {
@@ -320,6 +883,7 @@ Singleton {
         "openai": openaiApiStrategy.createObject(this),
         "gemini": geminiApiStrategy.createObject(this),
         "mistral": mistralApiStrategy.createObject(this),
+        "anthropic": anthropicApiStrategy.createObject(this),
     }
     property ApiStrategy currentApiStrategy: apiStrategies[models[currentModelId]?.api_format || "openai"]
 
@@ -449,6 +1013,49 @@ Singleton {
         }
     }
 
+    Process {
+        id: getOpenRouterFreeModels
+        running: Config.options.policies.ai !== 2
+        command: ["python3", "-c", "import json, urllib.request; d=json.load(urllib.request.urlopen('https://openrouter.ai/api/v1/models', timeout=10))['data']; print(json.dumps([{'id':m['id'],'name':m['name']} for m in d if m['id'].endswith(':free') and 'lyria' not in m['id']]))"]
+        stdout: SplitParser {
+            onRead: data => {
+                try {
+                    if (data.length === 0) return;
+                    const items = JSON.parse(data);
+                    const existingIds = new Set(Object.values(root.models).map(m => m.model));
+                    items.forEach(item => {
+                        if (existingIds.has(item.id)) return;
+                        const safeId = "openrouter-" + root.safeModelName(item.id);
+                        root.addModel(safeId, {
+                            "name": item.name,
+                            "icon": root.guessModelLogo(item.id),
+                            "description": Translation.tr("Online | Free model via OpenRouter (%1)").arg(item.id),
+                            "homepage": "https://openrouter.ai",
+                            "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+                            "model": item.id,
+                            "requires_key": true,
+                            "key_id": "openrouter",
+                            "key_get_link": "https://openrouter.ai/keys",
+                            "key_get_description": Translation.tr("**OAuth2**: Run `/oauth` to sign in via browser, or paste an API key with `/key`"),
+                            "api_format": "openai",
+                            "auth_type": "oauth2_pkce",
+                            "extra_headers": ({ "HTTP-Referer": "https://github.com/Hyprlithic", "X-Title": "Hyprlithic" }),
+                            "oauth_config": ({
+                                "provider": "OpenRouter",
+                                "auth_url": "https://openrouter.ai/auth",
+                                "token_url": "https://openrouter.ai/api/v1/auth/keys",
+                                "token_form": false
+                            }),
+                        });
+                    });
+                    root.modelList = Object.keys(root.models);
+                } catch (e) {
+                    console.log("Could not fetch OpenRouter free models:", e);
+                }
+            }
+        }
+    }
+
     function refreshLocalModels() {
         getOllamaModels.running = false;
         getOllamaModels.running = true;
@@ -543,8 +1150,17 @@ Singleton {
     }
 
     function addApiKeyAdvice(model) {
+        const isOAuth = model.auth_type === "oauth2_pkce" || model.auth_type === "oauth2_device";
+        if (isOAuth) {
+            root.addMessage(
+                Translation.tr('To authenticate **%1**, run `%2` to sign in with OAuth2, or set an API key/token with `%3`.\n\n**Link**: %4\n\n%5')
+                    .arg(model.name).arg("/oauth").arg("/key").arg(model.key_get_link).arg(model.key_get_description ?? ""),
+                Ai.interfaceRole
+            );
+            return;
+        }
         root.addMessage(
-            Translation.tr('To set an API key, pass it with the %4 command\n\nTo view the key, pass "get" with the command<br/>\n\n### For %1:\n\n**Link**: %2\n\n%3')
+            Translation.tr('To set an API key or token, pass it with the %4 command\n\nTo view it, pass "get" with the command<br/>\n\n### For %1:\n\n**Link**: %2\n\n%3')
                 .arg(model.name).arg(model.key_get_link).arg(model.key_get_description ?? Translation.tr("<i>No further instruction provided</i>")).arg("/key"), 
             Ai.interfaceRole
         );
@@ -571,9 +1187,9 @@ Singleton {
             }
             if (setPersistentState) Persistent.states.ai.model = modelId;
             if (feedback) root.addMessage(Translation.tr("Model set to %1").arg(model.name), root.interfaceRole);
-            if (model.requires_key) {
-                // If key not there show advice
-                if (root.apiKeysLoaded && (!root.apiKeys[model.key_id] || root.apiKeys[model.key_id].length === 0)) {
+            if (model.requires_key && model.auth_type !== "none") {
+                // If key/token not there show advice
+                if (root.apiKeysLoaded && root.getCredential(model).length === 0) {
                     root.addApiKeyAdvice(model)
                 }
             }
@@ -622,16 +1238,87 @@ Singleton {
 
     function printApiKey() {
         const model = models[currentModelId];
-        if (model.requires_key) {
-            const key = root.apiKeys[model.key_id];
+        if (model.requires_key && model.auth_type !== "none") {
+            const key = root.getCredential(model);
             if (key) {
-                root.addMessage(Translation.tr("API key:\n\n```txt\n%1\n```").arg(key), Ai.interfaceRole);
+                root.addMessage(Translation.tr("Credential (`%1`):\n\n```txt\n%2\n```").arg(model.auth_type).arg(key), Ai.interfaceRole);
             } else {
-                root.addMessage(Translation.tr("No API key set for %1").arg(model.name), Ai.interfaceRole);
+                root.addMessage(Translation.tr("No API key or OAuth2 token set for %1").arg(model.name), Ai.interfaceRole);
             }
         } else {
-            root.addMessage(Translation.tr("%1 does not require an API key").arg(model.name), Ai.interfaceRole);
+            root.addMessage(Translation.tr("%1 does not require authentication").arg(model.name), Ai.interfaceRole);
         }
+    }
+
+    Process {
+        id: oauthProcess
+        property string targetKeyId: ""
+        property string targetModelName: ""
+        property bool isRefresh: false
+        property var pendingCallback: null
+        stdout: SplitParser {
+            onRead: line => {
+                if (line.startsWith("AUTH_URL:")) {
+                    const url = line.slice(9).trim();
+                    if (!oauthProcess.isRefresh) {
+                        root.addMessage(Translation.tr("Opening browser for **%1** OAuth2 sign-in...\n\nIf it didn't open, visit:\n%2").arg(oauthProcess.targetModelName).arg(url), Ai.interfaceRole);
+                    }
+                } else if (line.startsWith("DEVICE_CODE:")) {
+                    const parts = line.slice(12).split("|");
+                    const code = parts[0] ?? "";
+                    const uri = parts[1] ?? "";
+                    root.addMessage(Translation.tr("Enter code **`%1`** at %2 to sign in to **%3**...").arg(code).arg(uri).arg(oauthProcess.targetModelName), Ai.interfaceRole);
+                } else if (line.startsWith("RESULT:")) {
+                    try {
+                        const res = JSON.parse(line.slice(7));
+                        if (res.error) {
+                            root.addMessage(Translation.tr("OAuth2 error for %1: %2").arg(oauthProcess.targetModelName).arg(res.error), Ai.interfaceRole);
+                            oauthProcess.pendingCallback = null;
+                            return;
+                        }
+                        KeyringStorage.setNestedField(["oauthTokens", oauthProcess.targetKeyId], res);
+                        if (!oauthProcess.isRefresh) {
+                            root.addMessage(Translation.tr("Signed in to **%1** via OAuth2!").arg(oauthProcess.targetModelName), Ai.interfaceRole);
+                        }
+                        const cb = oauthProcess.pendingCallback;
+                        oauthProcess.pendingCallback = null;
+                        if (cb) cb();
+                    } catch (e) {
+                        root.addMessage(Translation.tr("Failed to parse OAuth2 response: %1").arg(e), Ai.interfaceRole);
+                    }
+                }
+            }
+        }
+    }
+
+    function startOAuth2() {
+        const model = models[currentModelId];
+        if (!model || !model.oauth_config || (model.auth_type !== "oauth2_pkce" && model.auth_type !== "oauth2_device")) {
+            root.addMessage(Translation.tr("%1 does not use OAuth2. Use `/key` to set an API key or token.").arg(model?.name ?? currentModelId), Ai.interfaceRole);
+            return;
+        }
+        if (oauthProcess.running) {
+            root.addMessage(Translation.tr("An OAuth2 login is already in progress."), Ai.interfaceRole);
+            return;
+        }
+        const flow = model.auth_type === "oauth2_device" ? "device" : "pkce";
+        oauthProcess.targetKeyId = model.key_id;
+        oauthProcess.targetModelName = model.name;
+        oauthProcess.isRefresh = false;
+        oauthProcess.pendingCallback = null;
+        oauthProcess.command = ["python3", root.oauthScriptPath, "--flow", flow, "--config", JSON.stringify(model.oauth_config)];
+        oauthProcess.running = true;
+    }
+
+    function logoutAuth() {
+        const model = models[currentModelId];
+        if (!model || !model.requires_key || model.auth_type === "none") {
+            root.addMessage(Translation.tr("%1 has no stored credentials.").arg(model?.name ?? currentModelId), Ai.interfaceRole);
+            return;
+        }
+        KeyringStorage.setNestedField(["apiKeys", model.key_id], "");
+        KeyringStorage.setNestedField(["oauthTokens", model.key_id], ({}));
+        root.addMessage(Translation.tr("Signed out / cleared credentials for %1.").arg(model.name), Ai.interfaceRole);
     }
 
     function printTemperature() {
@@ -669,14 +1356,27 @@ Singleton {
         function makeRequest() {
             const model = models[currentModelId];
 
-            // Fetch API keys if needed
-            if (model?.requires_key && !KeyringStorage.loaded) KeyringStorage.fetchKeyringData();
+            // Fetch API keys / tokens if needed
+            if (model?.requires_key && model?.auth_type !== "none" && !KeyringStorage.loaded) KeyringStorage.fetchKeyringData();
+
+            // Auto-refresh OAuth2 token if expired or expiring within 60s
+            const tokObj = root.oauthTokens?.[model?.key_id];
+            const nowSec = Math.floor(Date.now() / 1000);
+            if (model?.oauth_config && tokObj?.refresh_token && tokObj?.expires_at > 0 && tokObj.expires_at - nowSec < 60 && !oauthProcess.running) {
+                oauthProcess.targetKeyId = model.key_id;
+                oauthProcess.targetModelName = model.name;
+                oauthProcess.isRefresh = true;
+                oauthProcess.pendingCallback = () => requester.makeRequest();
+                oauthProcess.command = ["python3", root.oauthScriptPath, "--flow", "refresh", "--config", JSON.stringify(model.oauth_config), "--refresh-token", tokObj.refresh_token];
+                oauthProcess.running = true;
+                return;
+            }
             
             requester.currentStrategy = root.currentApiStrategy;
             requester.currentStrategy.reset(); // Reset strategy state
 
-            /* Put API key in environment variable */
-            if (model.requires_key) requester.environment[`${root.apiKeyEnvVarName}`] = root.apiKeys ? (root.apiKeys[model.key_id] ?? "") : ""
+            /* Put API key / OAuth2 access token in environment variable */
+            if (model.requires_key && model.auth_type !== "none") requester.environment[`${root.apiKeyEnvVarName}`] = root.getCredential(model)
 
             /* Build endpoint, request data */
             const endpoint = root.currentApiStrategy.buildEndpoint(model);
@@ -687,6 +1387,11 @@ Singleton {
 
             let requestHeaders = {
                 "Content-Type": "application/json",
+            }
+            if (model.extra_headers) {
+                for (const [k, v] of Object.entries(model.extra_headers)) {
+                    requestHeaders[k] = v;
+                }
             }
             
             /* Create local message object */
@@ -711,8 +1416,17 @@ Singleton {
             // console.log("Request headers: ", JSON.stringify(requestHeaders));
             // console.log("Header string: ", headerString);
 
-            /* Get authorization header from strategy */
-            const authHeader = requester.currentStrategy.buildAuthorizationHeader(root.apiKeyEnvVarName);
+            /* Get authorization header from model auth_type or strategy */
+            let authHeader = "";
+            if (model.requires_key && model.auth_type !== "none") {
+                if (model.auth_type === "header" && model.auth_header) {
+                    authHeader = `-H "${model.auth_header}: \$\{${root.apiKeyEnvVarName}\}"`;
+                } else if (model.auth_type === "bearer") {
+                    authHeader = `-H "Authorization: Bearer \$\{${root.apiKeyEnvVarName}\}"`;
+                } else {
+                    authHeader = requester.currentStrategy.buildAuthorizationHeader(root.apiKeyEnvVarName);
+                }
+            }
             
             /* Script shebang */
             const scriptShebang = "#!/usr/bin/env bash\n";
