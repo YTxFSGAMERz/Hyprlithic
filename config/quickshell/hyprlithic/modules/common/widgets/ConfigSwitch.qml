@@ -8,6 +8,7 @@ RippleButton {
     id: root
     property string buttonIcon
     property alias iconSize: iconWidget.iconSize
+    property color colText: Appearance.colors.colOnSecondaryContainer
     colBackgroundHover: "transparent"
 
     Layout.fillWidth: true
@@ -30,7 +31,7 @@ RippleButton {
             Layout.fillWidth: true
             text: root.text
             font: root.font
-            color: Appearance.colors.colOnSecondaryContainer
+            color: root.colText
             opacity: root.enabled ? 1 : 0.4
         }
         StyledSwitch {

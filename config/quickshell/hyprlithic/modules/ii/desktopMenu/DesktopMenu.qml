@@ -112,6 +112,7 @@ Scope {
             // macOS-style unified Liquid Glass context menu card
             Rectangle {
                 id: menuCard
+                readonly property color fgColor: Wallpapers.isLightGlass ? "#111111" : Appearance.colors.colOnLayer1
                 width: 278
                 implicitHeight: menuCol.implicitHeight + 12
                 x: Math.min(Math.max(GlobalStates.desktopMenuX, 8), menuWindow.width - width - 8)
@@ -210,8 +211,8 @@ Scope {
                                 anchors.fill: parent
                                 buttonRadius: Appearance.rounding.small
                                 colBackground: "transparent"
-                                colBackgroundHover: ColorUtils.transparentize(Appearance.colors.colOnLayer1, 0.88)
-                                colRipple: ColorUtils.transparentize(Appearance.colors.colOnLayer1, 0.8)
+                                colBackgroundHover: ColorUtils.transparentize(menuCard.fgColor, 0.88)
+                                colRipple: ColorUtils.transparentize(menuCard.fgColor, 0.8)
 
                                 contentItem: RowLayout {
                                     anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
@@ -220,14 +221,14 @@ Scope {
                                     MaterialSymbol {
                                         text: entryRoot.modelData.icon ?? ""
                                         iconSize: 17
-                                        color: Appearance.colors.colOnLayer1
+                                        color: menuCard.fgColor
                                     }
 
                                     StyledText {
                                         Layout.fillWidth: true
                                         text: entryRoot.modelData.label ?? ""
                                         font.pixelSize: Appearance.font.pixelSize.small
-                                        color: Appearance.colors.colOnLayer1
+                                        color: menuCard.fgColor
                                         elide: Text.ElideRight
                                     }
 
@@ -242,7 +243,7 @@ Scope {
                                             anchors.centerIn: parent
                                             text: DropShelf.items.length
                                             font.pixelSize: Appearance.font.pixelSize.smaller
-                                            color: Appearance.colors.colOnLayer1
+                                            color: menuCard.fgColor
                                         }
                                     }
 
@@ -250,7 +251,7 @@ Scope {
                                         visible: (entryRoot.modelData.shortcut ?? "") !== "" && entryRoot.modelData.kind !== "widgets"
                                         text: entryRoot.modelData.shortcut ?? ""
                                         font.pixelSize: Appearance.font.pixelSize.smaller
-                                        color: Appearance.colors.colOnLayer1
+                                        color: menuCard.fgColor
                                         opacity: 0.55
                                     }
 
@@ -258,7 +259,7 @@ Scope {
                                         visible: entryRoot.modelData.kind === "widgets"
                                         text: "chevron_right"
                                         iconSize: 16
-                                        color: Appearance.colors.colOnLayer1
+                                        color: menuCard.fgColor
                                         opacity: 0.65
                                     }
                                 }

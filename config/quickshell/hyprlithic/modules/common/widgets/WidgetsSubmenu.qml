@@ -13,6 +13,7 @@ Item {
     implicitHeight: col.implicitHeight + 16
 
     readonly property var widgetList: DesktopWidgets.menuItems
+    readonly property color fgColor: Wallpapers.isLightGlass ? "#111111" : Appearance.colors.colOnSecondaryContainer
 
     Rectangle {
         id: bg
@@ -38,6 +39,7 @@ Item {
         ConfigSwitch {
             Layout.fillWidth: true
             buttonIcon: "lock"
+            colText: root.fgColor
             text: Translation.tr("Lock widget positions")
             checked: Config.options.background.widgetsLocked
             onCheckedChanged: Config.options.background.widgetsLocked = checked
@@ -45,6 +47,7 @@ Item {
         ConfigSwitch {
             Layout.fillWidth: true
             buttonIcon: "shadow"
+            colText: root.fgColor
             text: Translation.tr("Shadow")
             checked: Config.options.background.widgets.shadow 
             onCheckedChanged: Config.options.background.widgets.shadow = checked
@@ -52,6 +55,7 @@ Item {
         ConfigSwitch {
             Layout.fillWidth: true
             buttonIcon: "blur_on"
+            colText: root.fgColor
             text: Translation.tr("Blur widgets")
             checked: Config.options.background.widgets.blurWidgets 
             onCheckedChanged: Config.options.background.widgets.blurWidgets = checked
@@ -85,6 +89,7 @@ Item {
                 required property var modelData
                 Layout.fillWidth: true
                 buttonIcon: modelData.icon
+                colText: root.fgColor
                 text: modelData.name
                 checked: Config.options.background.widgets[modelData.key].enable
                 onCheckedChanged: Config.options.background.widgets[modelData.key].enable = checked
