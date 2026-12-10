@@ -78,7 +78,7 @@ Rectangle {
             sourceComponent: QuickSlider {
                 materialSymbol: "volume_up"
                 from: 0
-                to: 1.53
+                to: 2.0
                 tooltipContent: `${Math.round(value * 100)}%`
                 value: Audio.sink?.audio?.volume ?? 0
                 onMoved: {

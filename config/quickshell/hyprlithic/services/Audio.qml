@@ -63,7 +63,7 @@ Singleton {
         if (!Audio.sink?.audio) return;
         const currentVolume = Audio.value;
         const step = currentVolume < 0.1 ? 0.01 : 0.02;
-        Audio.sink.audio.volume = Math.min(1.53, Math.round((currentVolume + step) * 100) / 100);
+        Audio.sink.audio.volume = Math.min(root.hardMaxValue, Math.round((currentVolume + step) * 100) / 100);
     }
     
     function decrementVolume() {

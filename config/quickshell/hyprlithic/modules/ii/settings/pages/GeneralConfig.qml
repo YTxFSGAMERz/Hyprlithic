@@ -437,7 +437,7 @@ ContentPage {
                         text: Translation.tr("Volume limit")
                         value: Config.options.audio.protection.maxAllowed
                         from: 0
-                        to: 154 // pavucontrol allows up to 153%
+                        to: 200
                         stepSize: 2
                         onValueChanged: {
                             Config.options.audio.protection.maxAllowed = value;

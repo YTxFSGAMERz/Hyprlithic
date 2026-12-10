@@ -432,7 +432,7 @@ Singleton {
         "general:Full warning": root.spin(() => Config.options.battery.full, v => Config.options.battery.full = v, 0, 101, 5),
         "general:Earbang protection": root.toggle(() => Config.options.audio.protection.enable, v => Config.options.audio.protection.enable = v),
         "general:Max allowed increase": root.spin(() => Config.options.audio.protection.maxAllowedIncrease, v => Config.options.audio.protection.maxAllowedIncrease = v, 0, 100, 2),
-        "general:Volume limit": root.spin(() => Config.options.audio.protection.maxAllowed, v => Config.options.audio.protection.maxAllowed = v, 0, 154, 2),
+        "general:Volume limit": root.spin(() => Config.options.audio.protection.maxAllowed, v => Config.options.audio.protection.maxAllowed = v, 0, 200, 2),
         "general:Sounds/Battery": root.toggle(() => Config.options.sounds.battery, v => Config.options.sounds.battery = v),
         "general:Sounds/Pomodoro": root.toggle(() => Config.options.sounds.pomodoro, v => Config.options.sounds.pomodoro = v),
         "general:Hide clipboard images copied from sussy sources": root.toggle(() => Config.options.workSafety.enable.clipboard, v => Config.options.workSafety.enable.clipboard = v),
