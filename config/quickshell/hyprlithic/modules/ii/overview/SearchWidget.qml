@@ -246,7 +246,7 @@ Item { // Wrapper
                 visible: root.showResults
                 Layout.fillWidth: true
                 height: 1
-                color: Appearance.colors.colOutlineVariant
+                color: Wallpapers.isLightGlass ? Qt.rgba(0, 0, 0, 0.14) : Appearance.colors.colOutlineVariant
             }
 
             ListView { // App results

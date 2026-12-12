@@ -52,9 +52,12 @@ RippleButton {
         ColorUtils.transparentize(Appearance.colors.colPrimaryContainer, 1))
     colBackgroundHover: Appearance.colors.colPrimaryContainer
     colRipple: Appearance.colors.colPrimaryContainerActive
-    property color colForeground: selected ? Appearance.colors.colOnPrimaryContainer : Appearance.m3colors.m3onSurface
+    readonly property color fgColor: Wallpapers.isLightGlass ? "#111111" : Appearance.m3colors.m3onSurface
+    readonly property color fgSubtextColor: Wallpapers.isLightGlass ? "#333333" : Appearance.colors.colSubtext
+    readonly property color fgAccentColor: Wallpapers.isLightGlass ? Qt.darker(Appearance.colors.colPrimary, 1.8) : Appearance.colors.colPrimary
+    property color colForeground: selected ? Appearance.colors.colOnPrimaryContainer : root.fgColor
 
-    readonly property string highlightPrefix: `<u><font color="${Appearance.colors.colPrimary}">`
+    readonly property string highlightPrefix: `<u><font color="${root.fgAccentColor}">`
     readonly property string highlightSuffix: `</font></u>`
     // Note that this highlighting is independent from the search
     // It's close, but does not accurately represent how the fuzzy algorithm works
@@ -192,7 +195,7 @@ RippleButton {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 font.pixelSize: Appearance.font.pixelSize.smaller
-                color: root.selected ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colSubtext
+                color: root.selected ? Appearance.colors.colOnPrimaryContainer : root.fgSubtextColor
                 visible: root.itemType && root.itemType != Translation.tr("App")
                 text: root.itemType
             }
@@ -244,7 +247,7 @@ RippleButton {
                 visible: root.itemTags !== "" && root.itemType === Translation.tr("Symbol")
                 Layout.fillWidth: true
                 font.pixelSize: Appearance.font.pixelSize.smaller
-                color: root.selected ? Appearance.colors.colOnPrimaryContainer : Appearance.colors.colSubtext
+                color: root.selected ? Appearance.colors.colOnPrimaryContainer : root.fgSubtextColor
                 elide: Text.ElideRight
                 text: root.itemTags
             }
@@ -266,7 +269,7 @@ RippleButton {
             visible: !root.hasControl && (root.selected || root.itemType === Translation.tr("Keybind"))
             id: clickAction
             font.pixelSize: Appearance.font.pixelSize.normal
-            color: Appearance.colors.colOnPrimaryContainer
+            color: root.selected ? Appearance.colors.colOnPrimaryContainer : root.fgSubtextColor
             horizontalAlignment: Text.AlignRight
             text: root.itemClickActionName
         }

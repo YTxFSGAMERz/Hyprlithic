@@ -14,6 +14,9 @@ RowLayout {
     property bool animateWidth: false
     property alias searchInput: searchInput
     property string searchingText
+    readonly property color fgColor: Wallpapers.isLightGlass ? "#111111" : Appearance.colors.colOnLayer1
+    readonly property color fgVariantColor: Wallpapers.isLightGlass ? "#333333" : Appearance.colors.colOnSurfaceVariant
+    readonly property color placeholderColor: Wallpapers.isLightGlass ? "#444444" : Appearance.colors.colSubtext
 
     function forceFocus() {
         searchInput.forceActiveFocus();
@@ -76,6 +79,8 @@ RowLayout {
     ToolbarTextField { // Search box
         id: searchInput
         colBackground: Config.options.background.widgets.glass.enable ? Qt.rgba(1, 1, 1, 0.06) : Appearance.colors.colLayer1
+        color: root.fgColor
+        placeholderTextColor: root.placeholderColor
         Layout.topMargin: 4
         Layout.bottomMargin: 4
         implicitHeight: 40
@@ -120,6 +125,7 @@ RowLayout {
     IconToolbarButton {
         Layout.topMargin: 4
         Layout.bottomMargin: 4
+        colText: root.fgVariantColor
         onClicked: {
             GlobalStates.overviewOpen = false;
             Quickshell.execDetached(["qs", "-p", Quickshell.shellPath(""), "ipc", "call", "region", "search"]);
@@ -143,7 +149,7 @@ RowLayout {
             text: Translation.tr("Recognize music")
         }
 
-        colText: toggled ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSurfaceVariant
+        colText: toggled ? Appearance.colors.colOnPrimary : root.fgVariantColor
         background: MaterialShape {
             RotationAnimation on rotation {
                 running: songRecButton.toggled
