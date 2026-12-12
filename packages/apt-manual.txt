@@ -37,7 +37,6 @@ grub-efi-amd64-signed
 gzip
 hollywood
 hostname
-htop
 hyphen-en-ca
 hyphen-en-gb
 hyphen-en-us

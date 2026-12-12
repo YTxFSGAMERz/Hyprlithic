@@ -2,4 +2,4 @@
 settingsApp = "XDG_CURRENT_DESKTOP=gnome gnome-control-center"
 terminal = "kitty -1"
 fileManager = "nautilus"
-taskManager = "resources"
+taskManager = "flatpak run io.missioncenter.MissionCenter"

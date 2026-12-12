@@ -38,7 +38,6 @@ CONFIG_ITEMS=(
   wlogout
   cava
   mpv
-  htop
   Kvantum
   matugen
   kde-material-you-colors
