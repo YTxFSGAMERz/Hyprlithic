@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic Check for Hyprlithic Proactive Memory Reclaim
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=15s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

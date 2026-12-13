@@ -1,0 +1,6 @@
+[Unit]
+Description=Hyprlithic Proactive Cgroup v2 Memory Reclaim
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/hyprlithic-mem-reclaim --auto

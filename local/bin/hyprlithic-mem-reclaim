@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CGROUP_DIR="/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/app.slice"
+RECLAIM_FILE="$CGROUP_DIR/memory.reclaim"
+LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/hyprlithic-mem-reclaim.lock"
+
+MODE="auto"
+AMOUNT="1536M"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --auto)
+      MODE="auto"
+      shift
+      ;;
+    --force)
+      MODE="force"
+      AMOUNT="2G"
+      if [ $# -gt 1 ] && [[ "$2" != -* ]]; then
+        AMOUNT="$2"
+        shift
+      fi
+      shift
+      ;;
+    -h|--help)
+      echo "Usage: $(basename "$0") [--auto | --force [SIZE]]"
+      exit 0
+      ;;
+    *)
+      echo "Usage: $(basename "$0") [--auto | --force [SIZE]]" >&2
+      exit 2
+      ;;
+  esac
+done
+
+[ -w "$RECLAIM_FILE" ] || exit 0
+
+exec 9>"$LOCK_FILE"
+flock -n 9 || exit 0
+
+read -r mem_total mem_avail swap_total swap_free < <(
+  awk '
+    /^MemTotal:/     { mt=$2 }
+    /^MemAvailable:/ { ma=$2 }
+    /^SwapTotal:/    { st=$2 }
+    /^SwapFree:/     { sf=$2 }
+    END { printf "%d %d %d %d\n", mt, ma, st, sf }
+  ' /proc/meminfo
+)
+
+[ "$mem_total" -gt 0 ] && [ "$swap_total" -gt 0 ] || exit 0
+
+ram_used_pct=$(( (mem_total - mem_avail) * 100 / mem_total ))
+swap_used_pct=$(( (swap_total - swap_free) * 100 / swap_total ))
+
+if [ "$MODE" = "auto" ]; then
+  if [ "$ram_used_pct" -lt 80 ] || [ "$swap_used_pct" -ge 80 ]; then
+    exit 0
+  fi
+else
+  if [ "$swap_used_pct" -ge 90 ]; then
+    echo "Swap usage is already ${swap_used_pct}%; skipping reclaim." >&2
+    exit 0
+  fi
+fi
+
+# Kernel may return EAGAIN if fewer than requested bytes are reclaimable in one pass
+printf '%s' "$AMOUNT" > "$RECLAIM_FILE" 2>/dev/null || true

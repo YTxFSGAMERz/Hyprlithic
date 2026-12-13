@@ -85,10 +85,12 @@ for rc in .bashrc .zshrc .profile; do
 done
 
 # 3. ~/.local/bin, themes, icons, and quickshell user state (excluding transient chat history)
-if [ -f "$HOME/.local/bin/config-snapshot" ]; then
-  cp -f "$HOME/.local/bin/config-snapshot" "$REPO_DIR/local/bin/config-snapshot"
-  chmod +x "$REPO_DIR/local/bin/config-snapshot"
-fi
+for bin_name in config-snapshot hyprlithic-mem-reclaim; do
+  if [ -f "$HOME/.local/bin/$bin_name" ]; then
+    cp -f "$HOME/.local/bin/$bin_name" "$REPO_DIR/local/bin/$bin_name"
+    chmod +x "$REPO_DIR/local/bin/$bin_name"
+  fi
+done
 
 for share_sub in themes icons; do
   if [ -d "$HOME/.local/share/$share_sub" ]; then
@@ -107,9 +109,9 @@ if [ -f "$HOME/.local/state/quickshell/.firstrun" ]; then
   cp -f "$HOME/.local/state/quickshell/.firstrun" "$REPO_DIR/local/state/quickshell/.firstrun"
 fi
 
-# 4. System /etc snippets (apt repos, keyrings, kernel modules)
-rm -rf "$REPO_DIR/etc/apt" "$REPO_DIR/etc/modules-load.d"
-for etc_sub in apt/sources.list.d apt/keyrings modules-load.d; do
+# 4. System /etc snippets (apt repos, keyrings, kernel modules, sysctl)
+rm -rf "$REPO_DIR/etc/apt" "$REPO_DIR/etc/modules-load.d" "$REPO_DIR/etc/sysctl.d"
+for etc_sub in apt/sources.list.d apt/keyrings modules-load.d sysctl.d; do
   if [ -e "/etc/$etc_sub" ]; then
     mkdir -p "$REPO_DIR/etc/$(dirname "$etc_sub")"
     cp -rL "/etc/$etc_sub" "$REPO_DIR/etc/$(dirname "$etc_sub")/" 2>/dev/null || true
