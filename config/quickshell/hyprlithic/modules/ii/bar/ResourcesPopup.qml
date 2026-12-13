@@ -1,7 +1,9 @@
+import qs
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.services
 import QtQuick
+import QtQuick.Layouts
 import Quickshell.Io
 
 StyledPopup {
@@ -11,8 +13,16 @@ StyledPopup {
         return (kb / (1024 * 1024)).toFixed(1) + " GB"
     }
 
-    Row {
-        spacing: 5
+    ColumnLayout {
+        spacing: 6
+
+        Process {
+            id: reclaimProcess
+            command: ["bash", "-lc", "\"$HOME/.local/bin/hyprlithic-mem-reclaim\" --force 2G"]
+        }
+
+        Row {
+            spacing: 5
 
         Column {
             spacing: 5
@@ -48,13 +58,23 @@ StyledPopup {
                 sublabel: root.formatKB(ResourceUsage.swapUsed) + " / " + root.formatKB(ResourceUsage.swapTotal)
             }
 
-            ResourceCard {
-                label: "Disk"
-                iconText: "hard_drive"
-                iconShape: MaterialShape.Shape.Circle
-                value: ResourceUsage.diskUsedPercentage
-                sublabel: root.formatKB(ResourceUsage.diskUsed) + " / " + root.formatKB(ResourceUsage.diskTotal)
+                ResourceCard {
+                    label: "Disk"
+                    iconText: "hard_drive"
+                    iconShape: MaterialShape.Shape.Circle
+                    value: ResourceUsage.diskUsedPercentage
+                    sublabel: root.formatKB(ResourceUsage.diskUsed) + " / " + root.formatKB(ResourceUsage.diskTotal)
+                }
             }
+        }
+
+        RippleButtonWithIcon {
+            Layout.fillWidth: true
+            implicitHeight: 32
+            materialIcon: "swap_horiz"
+            mainText: reclaimProcess.running ? Translation.tr("Shifting to swap...") : Translation.tr("Free RAM → Swap")
+            enabled: !reclaimProcess.running && ResourceUsage.swapTotal > 0
+            onClicked: reclaimProcess.running = true
         }
     }
 }
