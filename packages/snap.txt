@@ -1,8 +1,13 @@
-antigravity --classic
 antigravity-cli
+antigravity-ide-snap --classic
+blender --classic
+brave
 claudeai-desktop
 claude-code
 firefox
+gtk-theme-adw-gtk3
+icon-theme-breeze
 rustscan
 telegram-desktop
 thunderbird
+winebar
