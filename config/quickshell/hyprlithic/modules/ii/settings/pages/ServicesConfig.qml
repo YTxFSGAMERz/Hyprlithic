@@ -31,6 +31,36 @@ ContentPage {
                     });
                 }
             }
+
+            GroupedList {
+                ConfigSelectionArray {
+                    text: Translation.tr("AI tool mode")
+                    icon: "build"
+                    currentValue: Config.options.ai.tool
+                    onSelected: newValue => { Config.options.ai.tool = newValue }
+                    options: [
+                        { displayName: Translation.tr("Functions"), icon: "function", value: "functions" },
+                        { displayName: Translation.tr("Search"), icon: "search", value: "search" },
+                        { displayName: Translation.tr("None"), icon: "block", value: "none" }
+                    ]
+                }
+                ConfigTextArea {
+                    id: vllmEndpointField
+                    Layout.fillWidth: true
+                    fieldWidth: 280
+                    buttonIcon: "dns"
+                    text: Translation.tr("Local vLLM endpoint")
+                    value: Config.options.ai.vllmEndpoint
+                    onValueChanged: vllmDebounceTimer.restart()
+
+                    Timer {
+                        id: vllmDebounceTimer
+                        interval: 600
+                        repeat: false
+                        onTriggered: { Config.options.ai.vllmEndpoint = vllmEndpointField.value }
+                    }
+                }
+            }
         }
 
         ContentSection {
@@ -127,6 +157,22 @@ ContentPage {
                         }
                     }
                 }
+
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "volume_up"
+                        text: Translation.tr("Record system audio")
+                        checked: Config.options.screenRecord.systemAudio
+                        onCheckedChanged: { Config.options.screenRecord.systemAudio = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "mic"
+                        text: Translation.tr("Record microphone")
+                        checked: Config.options.screenRecord.microphone
+                        onCheckedChanged: { Config.options.screenRecord.microphone = checked }
+                    }
+                }
             }
         }
 
@@ -150,6 +196,19 @@ ContentPage {
                     onCheckedChanged: {
                         Config.options.search.clipboardPreviewPopup = checked;
                     }
+                }
+                ConfigSwitch {
+                    buttonIcon: "bolt"
+                    text: Translation.tr("Show default actions without prefix")
+                    checked: Config.options.search.prefix.showDefaultActionsWithoutPrefix
+                    onCheckedChanged: { Config.options.search.prefix.showDefaultActionsWithoutPrefix = checked }
+                }
+                ConfigSpinBox {
+                    icon: "timer"
+                    text: Translation.tr("Search result delay (ms)")
+                    value: Config.options.search.nonAppResultDelay
+                    from: 0; to: 200; stepSize: 10
+                    onValueChanged: { Config.options.search.nonAppResultDelay = value }
                 }
             }
 
@@ -448,6 +507,54 @@ ContentPage {
                     stepSize: 60
                     onValueChanged: {
                         Config.options.updates.checkInterval = value;
+                    }
+                }
+
+                ConfigRow {
+                    uniform: true
+                    ConfigSpinBox {
+                        icon: "notifications"
+                        text: Translation.tr("Advise update threshold")
+                        value: Config.options.updates.adviseUpdateThreshold
+                        from: 10; to: 500; stepSize: 25
+                        onValueChanged: { Config.options.updates.adviseUpdateThreshold = value }
+                    }
+                    ConfigSpinBox {
+                        icon: "priority_high"
+                        text: Translation.tr("Urgent update threshold")
+                        value: Config.options.updates.stronglyAdviseUpdateThreshold
+                        from: 25; to: 1000; stepSize: 25
+                        onValueChanged: { Config.options.updates.stronglyAdviseUpdateThreshold = value }
+                    }
+                }
+            }
+        }
+
+        ContentSection {
+            icon: "tune"
+            shape: MaterialShape.Shape.Cookie7Sided
+            title: Translation.tr("Media & Conflict Killer")
+
+            GroupedList {
+                ConfigSwitch {
+                    buttonIcon: "filter_none"
+                    text: Translation.tr("Filter duplicate MPRIS media players")
+                    checked: Config.options.media.filterDuplicatePlayers
+                    onCheckedChanged: { Config.options.media.filterDuplicatePlayers = checked }
+                }
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "notifications_off"
+                        text: Translation.tr("Auto-kill conflicting notification daemons")
+                        checked: Config.options.conflictKiller.autoKillNotificationDaemons
+                        onCheckedChanged: { Config.options.conflictKiller.autoKillNotificationDaemons = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "layers_clear"
+                        text: Translation.tr("Auto-kill conflicting trays")
+                        checked: Config.options.conflictKiller.autoKillTrays
+                        onCheckedChanged: { Config.options.conflictKiller.autoKillTrays = checked }
                     }
                 }
             }

@@ -212,14 +212,14 @@
       },
       "glass": {
         "enable": true,
-        "haze": 8,
-        "pull": 14,
-        "rimWidth": 10,
-        "sheen": 0.6,
-        "split": 0.05,
-        "tint": "layer0",
-        "tintStrength": 0.1,
-        "vividness": 1.15
+        "haze": 2,
+        "pull": 32,
+        "rimWidth": 18,
+        "sheen": 0.78,
+        "split": 0.08,
+        "tint": "transparent",
+        "tintStrength": 0.08,
+        "vividness": 1.35
       },
       "imageCard": {
         "enable": false,

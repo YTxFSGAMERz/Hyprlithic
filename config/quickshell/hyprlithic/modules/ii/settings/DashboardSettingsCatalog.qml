@@ -210,6 +210,12 @@ QtObject {
         "services:Prefix app": { type: "text", get: () => Config.options.search.prefix.app, set: v => { Config.options.search.prefix.app = v; } },
         "services:Prefix keybinds": { type: "text", get: () => Config.options.search.prefix.keybinds, set: v => { Config.options.search.prefix.keybinds = v; } },
         "services:City name": { type: "text", get: () => Config.options.bar.weather.city, set: v => { Config.options.bar.weather.city = v; } },
+        "services:Local vLLM endpoint": { type: "text", get: () => Config.options.ai.vllmEndpoint, set: v => { Config.options.ai.vllmEndpoint = v; } },
+        "general:Night light start": { type: "text", get: () => Config.options.light.night.from, set: v => { Config.options.light.night.from = v; } },
+        "general:Night light end": { type: "text", get: () => Config.options.light.night.to, set: v => { Config.options.light.night.to = v; } },
+        "general:Sound theme": { type: "text", get: () => Config.options.sounds.theme, set: v => { Config.options.sounds.theme = v; } },
+        "general:Backup config": { type: "action", run: () => Quickshell.execDetached(["bash", "-c", "cfg=\"$HOME/.config/hyprlithic\" && ts=$(date +%Y%m%d-%H%M%S) && dst=\"$cfg/config.backup-$ts.json\" && cp \"$cfg/config.json\" \"$dst\" && notify-send \"Hyprlithic Settings\" \"Config backed up to $(basename \"$dst\")\" -a \"Hyprlithic\" -i \"document-save\""]) },
+        "general:Restart shell": { type: "action", run: () => Quickshell.execDetached(["bash", "-c", "systemctl --user restart hyprlithic-shell.service || (pkill -x qs; nohup qs -p ~/.config/quickshell/hyprlithic >/dev/null 2>&1 &)"]) },
         "general:Icon theme": { type: "select", get: () => Config.options.appearance.icons.theme, set: v => { Config.options.appearance.icons.theme = v; SystemAppearance.applyIconScheme(); }, get options() { return SystemAppearance.toOptions(SystemAppearance.iconThemes); } },
         "general:Follow icon color scheme": { type: "toggle", get: () => Config.options.appearance.icons.followScheme, set: v => { Config.options.appearance.icons.followScheme = v; SystemAppearance.applyIconScheme(); } },
         "general:Dynamic icon accent colors": { type: "toggle", get: () => Config.options.appearance.icons.dynamicColor, set: v => { Config.options.appearance.icons.dynamicColor = v; SystemAppearance.applyIconScheme(); } },
@@ -227,7 +233,8 @@ QtObject {
         {
             page: Translation.tr("Bar"), title: Translation.tr("AI Usage"), icon: "neurology", requires: "aiUsage", cards: [
                 { type: "toggle", key: "bar:Claude Code", title: Translation.tr("Claude Code"), icon: "terminal", kw: "ai usage provider anthropic enable disable" },
-                { type: "toggle", key: "bar:Codex", title: Translation.tr("Codex"), icon: "code", kw: "ai usage provider openai enable disable" }
+                { type: "toggle", key: "bar:Codex", title: Translation.tr("Codex"), icon: "code", kw: "ai usage provider openai enable disable" },
+                { type: "spin", key: "bar:Usage refresh interval (s)", title: Translation.tr("Refresh interval (s)"), icon: "av_timer" }
             ]
         },
         {
@@ -243,6 +250,12 @@ QtObject {
                 { type: "toggle", key: "bar:Show Frame", title: Translation.tr("Screen frame"), icon: "crop_free" },
                 { type: "spin", key: "bar:Frame thickness", title: Translation.tr("Frame thickness"), icon: "border_outer" },
                 { type: "select", key: "bar:Autohide", title: Translation.tr("Autohide"), icon: "visibility_off" },
+                { type: "spin", when: "barautohide", key: "bar:Hover region width (px)", title: Translation.tr("Hover region width"), icon: "width" },
+                { type: "toggle", when: "barautohide", key: "bar:Push windows", title: Translation.tr("Push windows"), icon: "open_with" },
+                { type: "toggle", when: "barautohide", key: "bar:Show when pressing Super", title: Translation.tr("Reveal on Super"), icon: "keyboard_command_key" },
+                { type: "spin", when: "barautohide", key: "bar:Super reveal delay (ms)", title: Translation.tr("Super reveal delay"), icon: "timer" },
+                { type: "toggle", key: "bar:Float style shadow", title: Translation.tr("Float shadow"), icon: "shadow" },
+                { type: "toggle", key: "bar:Verbose bar labels", title: Translation.tr("Verbose labels"), icon: "info" },
                 { type: "select", key: "bar:Group style", title: Translation.tr("Group style"), icon: "view_agenda" },
                 { type: "select", w: 4, key: "bar:Bar style", title: Translation.tr("Bar style"), icon: "style", kw: "corner hug float islands panel m3" },
                 { type: "swatch", w: 2, key: "bar:Group color", title: Translation.tr("Group color"), icon: "brush" },
@@ -268,7 +281,9 @@ QtObject {
         {
             page: Translation.tr("Bar"), title: Translation.tr("Tray"), icon: "inbox", requires: "sysTray", cards: [
                 { type: "toggle", key: "bar:Make icons pinned by default", title: Translation.tr("Pinned by default"), icon: "push_pin" },
-                { type: "toggle", key: "bar:Tint icons", title: Translation.tr("Tint icons"), icon: "palette" }
+                { type: "toggle", key: "bar:Tint icons", title: Translation.tr("Tint icons"), icon: "palette" },
+                { type: "toggle", key: "bar:Filter passive items", title: Translation.tr("Filter passive"), icon: "filter_alt" },
+                { type: "toggle", key: "bar:Show item IDs", title: Translation.tr("Show item IDs"), icon: "badge" }
             ]
         },
         {
@@ -304,7 +319,10 @@ QtObject {
                 { type: "spin", key: "bar:Workspaces shown", title: Translation.tr("Workspaces shown"), icon: "workspaces" },
                 { type: "select", key: "bar:Indicator style", title: Translation.tr("Indicator style"), icon: "more_horiz" },
                 { type: "select", key: "bar:Numbers style", title: Translation.tr("Numbers style"), icon: "123" },
-                { type: "select", w: 2, key: "bar:Workspaces style", title: Translation.tr("Workspaces style"), icon: "style" }
+                { type: "select", w: 2, key: "bar:Workspaces style", title: Translation.tr("Workspaces style"), icon: "style" },
+                { type: "toggle", key: "bar:Monochrome workspace icons", title: Translation.tr("Monochrome icons"), icon: "contrast" },
+                { type: "toggle", key: "bar:Use Nerd Font glyphs", title: Translation.tr("Nerd Font glyphs"), icon: "terminal" },
+                { type: "spin", key: "bar:Number reveal delay (ms)", title: Translation.tr("Reveal delay (ms)"), icon: "timer" }
             ]
         },
         {
@@ -323,7 +341,11 @@ QtObject {
                 { type: "toggle", key: "bar:Swap", title: Translation.tr("Swap"), icon: "swap_horiz" },
                 { type: "toggle", key: "bar:Show Percentage", title: Translation.tr("Show percentage"), icon: "percent" },
                 { type: "select", key: "bar:Resources/Style", title: Translation.tr("Style"), icon: "monitoring" },
-                { type: "spin", key: "bar:Polling interval (ms)", title: Translation.tr("Polling interval (ms)"), icon: "av_timer" }
+                { type: "spin", key: "bar:Polling interval (ms)", title: Translation.tr("Polling interval (ms)"), icon: "av_timer" },
+                { type: "spin", key: "bar:History samples", title: Translation.tr("History samples"), icon: "history" },
+                { type: "spin", key: "bar:CPU warning (%)", title: Translation.tr("CPU warning (%)"), icon: "planner_review" },
+                { type: "spin", key: "bar:RAM warning (%)", title: Translation.tr("RAM warning (%)"), icon: "memory" },
+                { type: "spin", key: "bar:Swap warning (%)", title: Translation.tr("Swap warning (%)"), icon: "swap_horiz" }
             ]
         },
         {
@@ -331,7 +353,16 @@ QtObject {
                 { type: "text", w: 2, key: "bar:Preferred player", title: Translation.tr("Preferred player"), icon: "play_circle", placeholder: "e.g. spotify, firefox", kw: "mpris spotify firefox player music" },
                 { type: "toggle", key: "bar:Pin media controls", title: Translation.tr("Pin media controls"), icon: "push_pin" },
                 { type: "toggle", key: "bar:Show only title", title: Translation.tr("Only title"), icon: "title" },
-                { type: "spin", key: "bar:Max media width", title: Translation.tr("Max media width"), icon: "width" }
+                { type: "toggle", key: "bar:Show lyrics in bar", title: Translation.tr("Show lyrics"), icon: "lyrics" },
+                { type: "spin", key: "bar:Max media width", title: Translation.tr("Max media width"), icon: "width" },
+                { type: "spin", key: "bar:Min media width", title: Translation.tr("Min media width"), icon: "compress" }
+            ]
+        },
+        {
+            page: Translation.tr("Interface"), title: Translation.tr("Theme & Background"), icon: "palette", cards: [
+                { type: "select", w: 2, key: "interface:Theme mode", title: Translation.tr("Theme mode"), icon: "dark_mode", kw: "theme smart dark light mode" },
+                { type: "toggle", key: "interface:Smart theme", title: Translation.tr("Smart theme"), icon: "auto_awesome" },
+                { type: "toggle", key: "interface:Extra background tint", title: Translation.tr("Extra tint"), icon: "gradient" }
             ]
         },
         {
@@ -419,7 +450,9 @@ QtObject {
                 { type: "toggle", key: "interface:Dock/Tooltips", title: Translation.tr("App name tooltips"), icon: "tooltip", kw: "dock tooltip label name hover" },
                 { type: "toggle", key: "interface:Dock/Scroll windows", title: Translation.tr("Scroll to switch windows"), icon: "swap_vert", kw: "dock scroll wheel cycle switch windows focus" },
                 { type: "spin", key: "interface:Dock/Icon size", title: Translation.tr("Icon size"), icon: "photo_size_select_large" },
-                { type: "spin", key: "interface:Dock/Icon spacing", title: Translation.tr("Icon spacing"), icon: "space_bar" }
+                { type: "spin", key: "interface:Dock/Icon spacing", title: Translation.tr("Icon spacing"), icon: "space_bar" },
+                { type: "spin", key: "interface:Dock height", title: Translation.tr("Dock height"), icon: "height" },
+                { type: "spin", key: "interface:Hover trigger height (px)", title: Translation.tr("Trigger height (px)"), icon: "vertical_align_bottom" }
             ]
         },
         {
@@ -457,8 +490,13 @@ QtObject {
                 { type: "toggle", key: "interface:Enable opening zoom animation", title: Translation.tr("Opening zoom"), icon: "zoom_out_map" },
                 { type: "toggle", key: "interface:Darken screen", title: Translation.tr("Darken screen"), icon: "brightness_low" },
                 { type: "text", key: "interface:Floating image source", title: Translation.tr("Floating image source"), icon: "imagesmode", w: 2 },
+                { type: "spin", key: "interface:Image scale (%)", title: Translation.tr("Image scale (%)"), icon: "zoom_in" },
+                { type: "spin", key: "interface:Clickthrough opacity (%)", title: Translation.tr("Clickthrough opacity (%)"), icon: "opacity" },
                 { type: "text", key: "interface:Crosshair code", title: Translation.tr("Crosshair code"), icon: "point_scan", w: 2 },
-                { type: "spin", key: "interface:Timeout (ms)", title: Translation.tr("OSD timeout (ms)"), icon: "timer" }
+                { type: "spin", key: "interface:Timeout (ms)", title: Translation.tr("OSD timeout (ms)"), icon: "timer" },
+                { type: "toggle", key: "interface:Show shell titlebars", title: Translation.tr("Shell titlebars"), icon: "title" },
+                { type: "toggle", key: "interface:Center title", title: Translation.tr("Center title"), icon: "format_align_center" },
+                { type: "toggle", key: "interface:Pin on-screen keyboard on startup", title: Translation.tr("Pin OSK on startup"), icon: "keyboard" }
             ]
         },
         {
@@ -483,7 +521,14 @@ QtObject {
                 { type: "slider", key: "desktop:Blur Size", title: Translation.tr("Blur size"), icon: "blur_on", percent: false },
                 { type: "select", key: "desktop:Split blur amount", title: Translation.tr("Split blur amount"), icon: "thumbnail_bar" },
                 { type: "select", key: "desktop:Split blur side", title: Translation.tr("Split blur side"), icon: "align_horizontal_left" },
-                { type: "combo", key: "desktop:Transitions", title: Translation.tr("Transitions"), icon: "animation" }
+                { type: "combo", key: "desktop:Transitions", title: Translation.tr("Transitions"), icon: "animation" },
+                { type: "toggle", key: "desktop:Hide wallpaper when fullscreen", title: Translation.tr("Hide in fullscreen"), icon: "fullscreen_exit" },
+                { type: "toggle", key: "desktop:Workspace parallax", title: Translation.tr("Workspace parallax"), icon: "view_carousel" },
+                { type: "toggle", key: "desktop:Sidebar parallax", title: Translation.tr("Sidebar parallax"), icon: "side_navigation" },
+                { type: "toggle", key: "desktop:Vertical parallax", title: Translation.tr("Vertical parallax"), icon: "swap_vert" },
+                { type: "toggle", key: "desktop:Auto vertical", title: Translation.tr("Auto vertical"), icon: "auto_mode" },
+                { type: "spin", key: "desktop:Workspace zoom (%)", title: Translation.tr("Workspace zoom (%)"), icon: "zoom_in" },
+                { type: "spin", key: "desktop:Widgets parallax (%)", title: Translation.tr("Widgets parallax (%)"), icon: "widgets" }
             ]
         },
         {
@@ -600,6 +645,10 @@ QtObject {
         },
         {
             page: Translation.tr("Desktop"), title: Translation.tr("Canvas"), icon: "drag_pan", cards: [
+                { type: "toggle", key: "desktop:Lock widget positions", title: Translation.tr("Lock positions"), icon: "lock" },
+                { type: "toggle", key: "desktop:Widget shadows", title: Translation.tr("Widget shadows"), icon: "shadow" },
+                { type: "toggle", key: "desktop:Blur behind widgets", title: Translation.tr("Blur widgets"), icon: "blur_on" },
+                { type: "slider", key: "desktop:Widget blur radius", title: Translation.tr("Widget blur"), icon: "deblur", percent: false },
                 { type: "toggle", key: "desktop:Show alignment grid while dragging", title: Translation.tr("Alignment grid"), icon: "grid_on" },
                 { type: "toggle", key: "desktop:Show snap lines when dropping", title: Translation.tr("Snap lines"), icon: "straighten" }
             ]
@@ -623,7 +672,29 @@ QtObject {
                 { type: "timepreview", key: "general:Time preview", title: Translation.tr("Preview"), icon: "schedule", kw: "clock time preview" },
                 { type: "toggle", key: "general:Second precision", title: Translation.tr("Second precision"), icon: "pace" },
                 { type: "toggle", key: "general:Show date", title: Translation.tr("Show date"), icon: "date_range" },
-                { type: "select", w: 4, key: "general:Format", title: Translation.tr("Time format"), icon: "schedule", kw: "clock 24h 12h" }
+                { type: "select", w: 4, key: "general:Format", title: Translation.tr("Time format"), icon: "schedule", kw: "clock 24h 12h" },
+                { type: "spin", key: "general:Focus (min)", title: Translation.tr("Pomodoro focus (m)"), icon: "timer" },
+                { type: "spin", key: "general:Break (min)", title: Translation.tr("Pomodoro break (m)"), icon: "coffee" },
+                { type: "spin", key: "general:Long break (min)", title: Translation.tr("Long break (m)"), icon: "weekend" },
+                { type: "spin", key: "general:Cycles before long break", title: Translation.tr("Long break cycles"), icon: "repeat" }
+            ]
+        },
+        {
+            page: Translation.tr("General"), title: Translation.tr("Night Light & Interactions"), icon: "nightlight", cards: [
+                { type: "toggle", key: "general:Automatic night light", title: Translation.tr("Auto night light"), icon: "schedule" },
+                { type: "toggle", key: "general:Anti-flashbang", title: Translation.tr("Anti-flashbang"), icon: "flash_off" },
+                { type: "spin", key: "general:Color temperature (K)", title: Translation.tr("Temperature (K)"), icon: "thermostat" },
+                { type: "text", key: "general:Night light start", title: Translation.tr("Start time"), icon: "bedtime" },
+                { type: "text", key: "general:Night light end", title: Translation.tr("End time"), icon: "wb_sunny" },
+                { type: "toggle", key: "general:Faster touchpad scrolling in shell", title: Translation.tr("Faster shell scroll"), icon: "swipe" },
+                { type: "spin", key: "general:Touchpad sensitivity (%)", title: Translation.tr("Scroll sensitivity (%)"), icon: "speed" },
+                { type: "toggle", key: "general:Hyprland right-edge dead pixel workaround", title: Translation.tr("Dead pixel fix"), icon: "screenshot_monitor" }
+            ]
+        },
+        {
+            page: Translation.tr("General"), title: Translation.tr("Config & Shell Actions"), icon: "build", cards: [
+                { type: "reset", key: "general:Backup config", title: Translation.tr("Backup config.json"), icon: "save", kw: "backup export config json" },
+                { type: "reset", key: "general:Restart shell", title: Translation.tr("Restart shell"), icon: "restart_alt", kw: "restart reload shell service" }
             ]
         },
         {
@@ -795,6 +866,17 @@ QtObject {
             ]
         },
         {
+            page: Translation.tr("Services"), title: Translation.tr("AI & Recording"), icon: "neurology", cards: [
+                { type: "select", w: 2, key: "services:AI tool mode", title: Translation.tr("AI tool mode"), icon: "build" },
+                { type: "text", w: 2, key: "services:Local vLLM endpoint", title: Translation.tr("vLLM endpoint"), icon: "dns" },
+                { type: "toggle", key: "services:Record system audio", title: Translation.tr("Record system audio"), icon: "volume_up" },
+                { type: "toggle", key: "services:Record microphone", title: Translation.tr("Record microphone"), icon: "mic" },
+                { type: "toggle", key: "services:Filter duplicate MPRIS media players", title: Translation.tr("Filter duplicate media"), icon: "filter_none" },
+                { type: "toggle", key: "services:Auto-kill conflicting notification daemons", title: Translation.tr("Kill conflict notify"), icon: "notifications_off" },
+                { type: "toggle", key: "services:Auto-kill conflicting trays", title: Translation.tr("Kill conflict trays"), icon: "layers_clear" }
+            ]
+        },
+        {
             page: Translation.tr("Services"), title: Translation.tr("Music Recognition"), icon: "music_cast", cards: [
                 { type: "spin", key: "services:Total duration timeout (s)", title: Translation.tr("Timeout (s)"), icon: "timer_off" },
                 { type: "spin", key: "services:Polling interval (s)", title: Translation.tr("Polling interval (s)"), icon: "av_timer" }
@@ -834,7 +916,9 @@ QtObject {
         {
             page: Translation.tr("Services"), title: Translation.tr("System updates (Arch)"), icon: "deployed_code_update", cards: [
                 { type: "toggle", key: "services:Enable update checks", title: Translation.tr("Update checks"), icon: "update" },
-                { type: "spin", key: "services:Check interval (mins)", title: Translation.tr("Check interval (min)"), icon: "av_timer" }
+                { type: "spin", key: "services:Check interval (mins)", title: Translation.tr("Check interval (min)"), icon: "av_timer" },
+                { type: "spin", key: "services:Advise update threshold", title: Translation.tr("Advise threshold"), icon: "notifications" },
+                { type: "spin", key: "services:Urgent update threshold", title: Translation.tr("Urgent threshold"), icon: "priority_high" }
             ]
         },
         {

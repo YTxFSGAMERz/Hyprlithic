@@ -17,6 +17,30 @@ Item {
     property int currentPage: 0
     property bool showingProfile: false
     property bool isMinimal: Config.options.settings.style === "minimal"
+    property string searchQuery: ""
+
+    function focusSearch() {
+        searchInput.forceActiveFocus();
+        searchInput.selectAll();
+    }
+
+    function handleEscape() {
+        if (searchInput.text !== "") {
+            searchInput.text = "";
+            return true;
+        }
+        return false;
+    }
+
+    function backupConfig() {
+        const cfgDir = CF.FileUtils.trimFileProtocol(Directories.config) + "/hyprlithic";
+        const cmd = `ts=$(date +%Y%m%d-%H%M%S) && dst="${cfgDir}/config.backup-$ts.json" && cp "${cfgDir}/config.json" "$dst" && notify-send "Hyprlithic Settings" "Config backed up to $(basename "$dst")" -a "Hyprlithic" -i "document-save"`;
+        Quickshell.execDetached(["bash", "-c", cmd]);
+    }
+
+    function restartShell() {
+        Quickshell.execDetached(["bash", "-c", "systemctl --user restart hyprlithic-shell.service || (pkill -x qs; nohup qs -p ~/.config/quickshell/hyprlithic >/dev/null 2>&1 &)"]);
+    }
 
     function goToTarget(target) {
         const idx = root.pages.findIndex(p => p.id === target.page);
@@ -59,14 +83,15 @@ Item {
     property var pages: SettingsPages.pages
 
     Component.onCompleted: {
-        Config.readWriteDelay = 0
-        Qt.callLater(() => {
-            for (let i = 0; i < root.pages.length; i++) {
-                let loader = pagesRepeater.itemAt(i)
-                if (loader) loader.active = true
-            }
-            if (profileLoader) profileLoader.active = true
-        })
+        Config.readWriteDelay = GlobalStates.settingsOpen ? 0 : 50;
+    }
+
+    Connections {
+        target: GlobalStates
+        function onSettingsOpenChanged() {
+            Config.readWriteDelay = GlobalStates.settingsOpen ? 0 : 50;
+            if (!GlobalStates.settingsOpen) searchInput.text = "";
+        }
     }
 
     ColumnLayout {
@@ -221,39 +246,167 @@ Item {
                 }
             }
 
-            Rectangle {
+            ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                color: "transparent"
-                radius: Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut
+                spacing: 6
 
-                Item {
-                    anchors.fill: parent
+                RowLayout {
+                    id: topSearchBar
+                    Layout.fillWidth: true
+                    Layout.topMargin: 6
+                    Layout.leftMargin: 12
+                    Layout.rightMargin: 12
+                    spacing: 8
+                    z: 20
 
-                    Repeater {
-                        id: pagesRepeater
-                        model: root.pages
-                        Loader {
-                            id: pageLoader
-                            required property var modelData
-                            required property var index
-                            source: modelData.component
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 38
+                        radius: Appearance.rounding.full
+                        color: Appearance.colors.colLayer1
+                        border.width: searchInput.activeFocus ? 2 : 1
+                        border.color: searchInput.activeFocus
+                            ? Appearance.colors.colPrimary
+                            : CF.ColorUtils.transparentize(Appearance.colors.colOutlineVariant, 0.5)
 
-                            active: Config.ready && (root.currentPage === index || item !== null)
-
+                        RowLayout {
                             anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 8
+                            spacing: 8
 
-                            property bool isActive: root.currentPage === index && !root.showingProfile
+                            MaterialSymbol {
+                                text: "search"
+                                iconSize: 18
+                                color: searchInput.activeFocus ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
+                            }
+
+                            TextInput {
+                                id: searchInput
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignVCenter
+                                color: Appearance.colors.colOnLayer1
+                                selectionColor: Appearance.colors.colSecondaryContainer
+                                selectedTextColor: Appearance.colors.colOnSecondaryContainer
+                                font.family: Appearance.font.family.main
+                                font.pixelSize: Appearance.font.pixelSize.small
+                                clip: true
+                                onTextChanged: root.searchQuery = text
+
+                                Text {
+                                    anchors.fill: parent
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: Translation.tr("Search settings... (Ctrl+F)")
+                                    color: Appearance.colors.colSubtext
+                                    font: parent.font
+                                    visible: !parent.text && !parent.activeFocus
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            RippleButton {
+                                visible: searchInput.text !== ""
+                                implicitWidth: 26
+                                implicitHeight: 26
+                                buttonRadius: 13
+                                colBackground: "transparent"
+                                onClicked: searchInput.text = ""
+                                contentItem: Item {
+                                    MaterialSymbol {
+                                        anchors.centerIn: parent
+                                        text: "close"
+                                        iconSize: 16
+                                        color: Appearance.colors.colSubtext
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    RippleButtonWithIcon {
+                        implicitHeight: 38
+                        buttonRadius: Appearance.rounding.full
+                        materialIcon: "save"
+                        mainText: isMinimal ? "" : Translation.tr("Backup")
+                        colBackground: Appearance.colors.colLayer1
+                        onClicked: root.backupConfig()
+                        StyledToolTip { text: Translation.tr("Backup config.json to ~/.config/hyprlithic/") }
+                    }
+
+                    RippleButtonWithIcon {
+                        implicitHeight: 38
+                        buttonRadius: Appearance.rounding.full
+                        materialIcon: "restart_alt"
+                        mainText: isMinimal ? "" : Translation.tr("Reload")
+                        colBackground: Appearance.colors.colLayer1
+                        onClicked: root.restartShell()
+                        StyledToolTip { text: Translation.tr("Restart Hyprlithic Shell") }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    color: "transparent"
+                    radius: Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut
+
+                    Item {
+                        anchors.fill: parent
+
+                        Repeater {
+                            id: pagesRepeater
+                            model: root.pages
+                            Loader {
+                                id: pageLoader
+                                required property var modelData
+                                required property var index
+                                source: modelData.component
+
+                                active: Config.ready && GlobalStates.settingsOpen && (root.currentPage === index || item !== null)
+
+                                anchors.fill: parent
+
+                                property bool isActive: root.currentPage === index && !root.showingProfile
+                                opacity: isActive ? 1 : 0
+                                enabled: isActive
+                                visible: isActive
+                                anchors.topMargin: isActive ? 0 : 12
+
+                                onLoaded: {
+                                    if (root.currentPage === index && !root.showingProfile) {
+                                        GlobalStates.currentPageInstance = item;
+                                    }
+                                }
+
+                                onIsActiveChanged: {
+                                    if (isActive && item) {
+                                        GlobalStates.currentPageInstance = item;
+                                    } else if (!isActive && GlobalStates.currentPageInstance === item) {
+                                        GlobalStates.currentPageInstance = null;
+                                    }
+                                }
+
+                                Behavior on opacity {
+                                    NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                                }
+                                Behavior on anchors.topMargin {
+                                    NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                                }
+                            }
+                        }
+
+                        Loader {
+                            id: profileLoader
+                            active: Config.ready && GlobalStates.settingsOpen && (root.showingProfile || item !== null)
+                            anchors.fill: parent
+                            source: Qt.resolvedUrl("pages/Profile.qml")
+
+                            property bool isActive: root.showingProfile
                             opacity: isActive ? 1 : 0
                             enabled: isActive
                             visible: isActive
                             anchors.topMargin: isActive ? 0 : 12
-
-                            onLoaded: {
-                                if (root.currentPage === index) {
-                                    GlobalStates.currentPageInstance = item;
-                                }
-                            }
 
                             onIsActiveChanged: {
                                 if (isActive && item) {
@@ -270,33 +423,99 @@ Item {
                                 NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
                             }
                         }
-                    }
 
-                    Loader {
-                        id: profileLoader
-                        active: false
-                        anchors.fill: parent
-                        source: Qt.resolvedUrl("pages/Profile.qml")
-
-                        property bool isActive: root.showingProfile
-                        opacity: isActive ? 1 : 0
-                        enabled: isActive
-                        visible: isActive
-                        anchors.topMargin: isActive ? 0 : 12
-
-                        onIsActiveChanged: {
-                            if (isActive && item) {
-                                GlobalStates.currentPageInstance = item;
-                            } else if (!isActive && GlobalStates.currentPageInstance === item) {
-                                GlobalStates.currentPageInstance = null;
+                        // In-window search results overlay
+                        Rectangle {
+                            id: searchResultsPopup
+                            readonly property var matches: root.searchQuery.trim() === ""
+                                ? []
+                                : SettingsSearchIndex.search(root.searchQuery, 15)
+                            visible: root.searchQuery.trim() !== ""
+                            z: 30
+                            anchors {
+                                top: parent.top
+                                left: parent.left
+                                right: parent.right
+                                margins: 12
                             }
-                        }
+                            implicitHeight: matches.length === 0 ? 64 : Math.min(340, matches.length * 46 + 16)
+                            radius: Appearance.rounding.normal
+                            color: Appearance.colors.colLayer1
+                            border.width: 1
+                            border.color: CF.ColorUtils.transparentize(Appearance.colors.colOutlineVariant, 0.4)
 
-                        Behavior on opacity {
-                            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
-                        }
-                        Behavior on anchors.topMargin {
-                            NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+                            StyledText {
+                                anchors.centerIn: parent
+                                visible: searchResultsPopup.matches.length === 0
+                                text: Translation.tr("No matching settings found")
+                                color: Appearance.colors.colSubtext
+                            }
+
+                            ListView {
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 4
+                                clip: true
+                                visible: searchResultsPopup.matches.length > 0
+                                model: searchResultsPopup.matches
+
+                                delegate: RippleButton {
+                                    required property var modelData
+                                    width: ListView.view.width
+                                    implicitHeight: 42
+                                    buttonRadius: Appearance.rounding.small
+                                    colBackground: "transparent"
+                                    colBackgroundHover: Appearance.colors.colLayer2
+                                    onClicked: {
+                                        root.goToTarget({
+                                            page: modelData.pageId,
+                                            label: modelData.kind === "page" ? "" : modelData.label,
+                                            section: modelData.section ?? "",
+                                            subsection: modelData.subsection ?? ""
+                                        });
+                                        searchInput.text = "";
+                                    }
+
+                                    contentItem: RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        spacing: 10
+
+                                        MaterialSymbol {
+                                            text: modelData.icon ?? "settings"
+                                            iconSize: 18
+                                            color: Appearance.colors.colPrimary
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 0
+                                            StyledText {
+                                                Layout.fillWidth: true
+                                                text: modelData.label ?? ""
+                                                color: Appearance.colors.colOnLayer1
+                                                font.pixelSize: Appearance.font.pixelSize.small
+                                                font.weight: Font.Medium
+                                                elide: Text.ElideRight
+                                            }
+                                            StyledText {
+                                                Layout.fillWidth: true
+                                                text: [modelData.pageName, modelData.section, modelData.subsection].filter(Boolean).join(" › ")
+                                                color: Appearance.colors.colSubtext
+                                                font.pixelSize: Appearance.font.pixelSize.smaller
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        MaterialSymbol {
+                                            text: "arrow_forward"
+                                            iconSize: 16
+                                            color: Appearance.colors.colSubtext
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

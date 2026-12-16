@@ -53,9 +53,37 @@ Item {
         id: mediaState
     }
 
+    function handleSettingsTarget(target) {
+        if (!target) return;
+        const groupMap = {
+            general: Translation.tr("General"),
+            interface: Translation.tr("Interface"),
+            bar: Translation.tr("Bar"),
+            desktop: Translation.tr("Desktop"),
+            hyprland: Translation.tr("Hyprland"),
+            services: Translation.tr("Services"),
+        };
+        const groupName = groupMap[target.page] ?? "";
+        if (currentPage !== settingsPage) goToPage(settingsPage);
+        if (settingsLoader.item) {
+            settingsLoader.item.openSection(groupName, target.section ?? "");
+        } else {
+            GlobalStates.dashboardGroup = groupName;
+        }
+        GlobalStates.settingsTarget = null;
+    }
+
     Component.onCompleted: {
         Wallpapers.load();
         forceActiveFocus();
+        if (GlobalStates.settingsTarget) handleSettingsTarget(GlobalStates.settingsTarget);
+    }
+
+    Connections {
+        target: GlobalStates
+        function onSettingsTargetChanged() {
+            root.handleSettingsTarget(GlobalStates.settingsTarget);
+        }
     }
 
     Connections {

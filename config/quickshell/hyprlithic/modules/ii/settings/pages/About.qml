@@ -205,4 +205,81 @@ ContentPage {
             }
         }
     }
+
+    ContentSection {
+        icon: "build"
+        shape: MaterialShape.Shape.Cookie6Sided
+        title: Translation.tr("Config & Shell Actions")
+
+        GroupedList {
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                RippleButtonWithIcon {
+                    Layout.fillWidth: true
+                    materialIcon: "save"
+                    mainText: Translation.tr("Backup config.json")
+                    colBackground: Appearance.colors.colSecondaryContainer
+                    colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+                    colRipple: Appearance.colors.colSecondaryContainerActive
+                    onClicked: {
+                        const cfgDir = FileUtils.trimFileProtocol(Directories.config) + "/hyprlithic";
+                        Quickshell.execDetached(["bash", "-c", `ts=$(date +%Y%m%d-%H%M%S) && dst="${cfgDir}/config.backup-$ts.json" && cp "${cfgDir}/config.json" "$dst" && notify-send "Hyprlithic Settings" "Config backed up to $(basename "$dst")" -a "Hyprlithic" -i "document-save"`]);
+                    }
+                }
+
+                RippleButtonWithIcon {
+                    Layout.fillWidth: true
+                    materialIcon: "folder_open"
+                    mainText: Translation.tr("Open config folder")
+                    colBackground: Appearance.colors.colSecondaryContainer
+                    colBackgroundHover: Appearance.colors.colSecondaryContainerHover
+                    colRipple: Appearance.colors.colSecondaryContainerActive
+                    onClicked: Qt.openUrlExternally(`${Directories.config}/hyprlithic`)
+                }
+
+                RippleButtonWithIcon {
+                    Layout.fillWidth: true
+                    materialIcon: "restart_alt"
+                    mainText: Translation.tr("Restart shell")
+                    colBackground: Appearance.colors.colPrimaryContainer
+                    colBackgroundHover: Appearance.colors.colPrimaryContainerHover
+                    colRipple: Appearance.colors.colPrimaryContainerActive
+                    onClicked: Quickshell.execDetached(["bash", "-c", "systemctl --user restart hyprlithic-shell.service || (pkill -x qs; nohup qs -p ~/.config/quickshell/hyprlithic >/dev/null 2>&1 &)"])
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                RippleButtonWithIcon {
+                    Layout.fillWidth: true
+                    materialIcon: "water_drop"
+                    mainText: Translation.tr("Reset glass defaults")
+                    onClicked: {
+                        const g = Config.options.background.widgets.glass;
+                        g.tint = "transparent";
+                        g.tintStrength = 0.1;
+                        g.rimWidth = 18;
+                        g.pull = 32;
+                        g.split = 0.08;
+                        g.haze = 2;
+                        g.vividness = 1.35;
+                        g.sheen = 0.75;
+                    }
+                }
+
+                RippleButtonWithIcon {
+                    Layout.fillWidth: true
+                    materialIcon: "unfold_more"
+                    mainText: Translation.tr("Expand all sections")
+                    onClicked: {
+                        Config.options.settings.collapsedSections = [];
+                    }
+                }
+            }
+        }
+    }
 }

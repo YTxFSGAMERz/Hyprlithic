@@ -518,7 +518,97 @@ Singleton {
                 { displayName: Translation.tr("Normal"),    icon: "animation",            value: "normal" },
                 { displayName: Translation.tr("Niri Like"), icon: "mobiledata_arrows",    value: "niri"   }
             ]
-        )
+        ),
+
+        // Parity additions across Interface, Bar, Desktop, General, Services
+        "interface:Theme mode": root.optionSelect("appearance.themeMode", [
+            { displayName: Translation.tr("Smart"), icon: "auto_awesome", value: "smart" },
+            { displayName: Translation.tr("Dark"),  icon: "dark_mode",    value: "dark" },
+            { displayName: Translation.tr("Light"), icon: "light_mode",   value: "light" }
+        ]),
+        "interface:Smart theme": root.optionSwitch("appearance.smartTheme"),
+        "interface:Extra background tint": root.optionSwitch("appearance.extraBackgroundTint"),
+        "interface:Keep generated icon themes": root.optionSpin("appearance.icons.keepGenerated", 1, 20, 1),
+        "interface:Dock height": root.optionSpin("dock.height", 36, 100, 2),
+        "interface:Hover trigger height (px)": root.optionSpin("dock.hoverRegionHeight", 1, 20, 1),
+        "interface:Clickthrough opacity (%)": root.optionScaledSpin("overlay.clickthroughOpacity", 10, 100, 5, 100),
+        "interface:Image scale (%)": root.optionScaledSpin("overlay.floatingImage.scale", 10, 200, 5, 100),
+        "interface:Show shell titlebars": root.optionSwitch("windows.showTitlebar"),
+        "interface:Center title": root.optionSwitch("windows.centerTitle"),
+        "interface:Pin on-screen keyboard on startup": root.optionSwitch("osk.pinnedOnStartup"),
+        "interface:Sort order": root.optionSelect("wallpaperSelector.sortMode", [
+            { displayName: Translation.tr("Recent"), icon: "schedule",      value: "time" },
+            { displayName: Translation.tr("Name"),   icon: "sort_by_alpha", value: "name" }
+        ]),
+
+        "bar:Hover region width (px)": root.optionSpin("bar.autoHide.hoverRegionWidth", 1, 20, 1),
+        "bar:Push windows": root.optionSwitch("bar.autoHide.pushWindows"),
+        "bar:Show when pressing Super": root.optionSwitch("bar.autoHide.showWhenPressingSuper.enable"),
+        "bar:Super reveal delay (ms)": root.optionSpin("bar.autoHide.showWhenPressingSuper.delay", 0, 1000, 20),
+        "bar:Float style shadow": root.optionSwitch("bar.floatStyleShadow"),
+        "bar:Verbose bar labels": root.optionSwitch("bar.verbose"),
+        "bar:Filter passive items": root.optionSwitch("tray.filterPassive"),
+        "bar:Show item IDs": root.optionSwitch("tray.showItemId"),
+        "bar:Monochrome workspace icons": root.optionSwitch("bar.workspaces.monochromeIcons"),
+        "bar:Use Nerd Font glyphs": root.optionSwitch("bar.workspaces.useNerdFont"),
+        "bar:Number reveal delay (ms)": root.optionSpin("bar.workspaces.showNumberDelay", 0, 1500, 50),
+        "bar:History samples": root.optionSpin("resources.historyLength", 10, 300, 10),
+        "bar:CPU warning (%)": root.optionSpin("bar.resources.cpuWarningThreshold", 50, 100, 5),
+        "bar:RAM warning (%)": root.optionSpin("bar.resources.memoryWarningThreshold", 50, 100, 5),
+        "bar:Swap warning (%)": root.optionSpin("bar.resources.swapWarningThreshold", 50, 100, 5),
+        "bar:Usage refresh interval (s)": root.optionSpin("bar.aiUsage.updateInterval", 15, 600, 15),
+        "bar:Min media width": root.optionSpin("bar.media.minWidth", 60, 300, 10),
+        "bar:Show lyrics in bar": root.optionSwitch("bar.media.showLyrics"),
+
+        "desktop:Hide wallpaper when fullscreen": root.optionSwitch("background.hideWhenFullscreen"),
+        "desktop:Workspace parallax": root.optionSwitch("background.parallax.enableWorkspace"),
+        "desktop:Sidebar parallax": root.optionSwitch("background.parallax.enableSidebar"),
+        "desktop:Vertical parallax": root.optionSwitch("background.parallax.vertical"),
+        "desktop:Auto vertical": root.optionSwitch("background.parallax.autoVertical"),
+        "desktop:Workspace zoom (%)": root.optionScaledSpin("background.parallax.workspaceZoom", 100, 150, 5, 100),
+        "desktop:Widgets parallax (%)": root.optionScaledSpin("background.parallax.widgetsFactor", 50, 200, 10, 100),
+        "desktop:Lock widget positions": root.optionSwitch("background.widgetsLocked"),
+        "desktop:Widget shadows": root.optionSwitch("background.widgets.shadow"),
+        "desktop:Blur behind widgets": root.optionSwitch("background.widgets.blurWidgets"),
+        "desktop:Widget blur radius": root.optionSlider("background.widgets.blurRadius", 1, 64, [32], false),
+
+        "general:Focus (min)": root.spin(
+            () => Math.round(Config.options.time.pomodoro.focus / 60),
+            v => { Config.options.time.pomodoro.focus = v * 60; },
+            5, 120, 5
+        ),
+        "general:Break (min)": root.spin(
+            () => Math.round(Config.options.time.pomodoro.breakTime / 60),
+            v => { Config.options.time.pomodoro.breakTime = v * 60; },
+            1, 60, 1
+        ),
+        "general:Long break (min)": root.spin(
+            () => Math.round(Config.options.time.pomodoro.longBreak / 60),
+            v => { Config.options.time.pomodoro.longBreak = v * 60; },
+            5, 60, 5
+        ),
+        "general:Cycles before long break": root.optionSpin("time.pomodoro.cyclesBeforeLongBreak", 1, 10, 1),
+        "general:Automatic night light": root.optionSwitch("light.night.automatic"),
+        "general:Anti-flashbang": root.optionSwitch("light.antiFlashbang.enable"),
+        "general:Color temperature (K)": root.optionSpin("light.night.colorTemperature", 1500, 6500, 100),
+        "general:Faster touchpad scrolling in shell": root.optionSwitch("interactions.scrolling.fasterTouchpadScroll"),
+        "general:Touchpad sensitivity (%)": root.optionScaledSpin("interactions.scrolling.touchpadSensitivity", 50, 800, 25, 100),
+        "general:Hyprland right-edge dead pixel workaround": root.optionSwitch("interactions.deadPixelWorkaround.enable"),
+
+        "services:AI tool mode": root.optionSelect("ai.tool", [
+            { displayName: Translation.tr("Functions"), icon: "function", value: "functions" },
+            { displayName: Translation.tr("Search"),    icon: "search",   value: "search" },
+            { displayName: Translation.tr("None"),      icon: "block",    value: "none" }
+        ]),
+        "services:Record system audio": root.optionSwitch("screenRecord.systemAudio"),
+        "services:Record microphone": root.optionSwitch("screenRecord.microphone"),
+        "services:Show default actions without prefix": root.optionSwitch("search.prefix.showDefaultActionsWithoutPrefix"),
+        "services:Search result delay (ms)": root.optionSpin("search.nonAppResultDelay", 0, 200, 10),
+        "services:Advise update threshold": root.optionSpin("updates.adviseUpdateThreshold", 10, 500, 25),
+        "services:Urgent update threshold": root.optionSpin("updates.stronglyAdviseUpdateThreshold", 25, 1000, 25),
+        "services:Filter duplicate MPRIS media players": root.optionSwitch("media.filterDuplicatePlayers"),
+        "services:Auto-kill conflicting notification daemons": root.optionSwitch("conflictKiller.autoKillNotificationDaemons"),
+        "services:Auto-kill conflicting trays": root.optionSwitch("conflictKiller.autoKillTrays")
     })
 
     function find(pageId, rawSection, rawSubsection, rawLabel) {

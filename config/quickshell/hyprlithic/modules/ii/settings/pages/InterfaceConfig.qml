@@ -116,6 +116,48 @@ ContentPage {
                     }
                 }
             }
+
+            ContentSubsection {
+                title: Translation.tr("Theme & Background")
+                GroupedList {
+                    ConfigSelectionArray {
+                        text: Translation.tr("UI background")
+                        icon: "format_color_fill"
+                        currentValue: Config.options.appearance.uiBackground
+                        onSelected: newValue => { Config.options.appearance.uiBackground = newValue }
+                        options: [
+                            { displayName: Translation.tr("Themed"), icon: "palette", value: "themed" },
+                            { displayName: "OLED", icon: "contrast", value: "oled" }
+                        ]
+                    }
+                    ConfigSelectionArray {
+                        text: Translation.tr("Theme mode")
+                        icon: "dark_mode"
+                        currentValue: Config.options.appearance.themeMode
+                        onSelected: newValue => { Config.options.appearance.themeMode = newValue }
+                        options: [
+                            { displayName: Translation.tr("Smart"), icon: "auto_awesome", value: "smart" },
+                            { displayName: Translation.tr("Dark"), icon: "dark_mode", value: "dark" },
+                            { displayName: Translation.tr("Light"), icon: "light_mode", value: "light" }
+                        ]
+                    }
+                    ConfigRow {
+                        uniform: true
+                        ConfigSwitch {
+                            buttonIcon: "auto_awesome"
+                            text: Translation.tr("Smart theme")
+                            checked: Config.options.appearance.smartTheme
+                            onCheckedChanged: { Config.options.appearance.smartTheme = checked }
+                        }
+                        ConfigSwitch {
+                            buttonIcon: "gradient"
+                            text: Translation.tr("Extra background tint")
+                            checked: Config.options.appearance.extraBackgroundTint
+                            onCheckedChanged: { Config.options.appearance.extraBackgroundTint = checked }
+                        }
+                    }
+                }
+            }
         }
 
         ContentSection {
@@ -164,6 +206,104 @@ ContentPage {
                     value: Config.options.appearance.transparency.contentTransparency 
                     onValueChanged: {
                         Config.options.appearance.transparency.contentTransparency = value  
+                    }
+                }
+            }
+
+            ContentSubsection {
+                title: Translation.tr("Liquid Glass")
+                visible: Config.options.background.widgets.glass.enable
+
+                GroupedList {
+                    ConfigSelectionArray {
+                        text: Translation.tr("Glass tint")
+                        icon: "colorize"
+                        currentValue: Config.options.background.widgets.glass.tint
+                        onSelected: newValue => { Config.options.background.widgets.glass.tint = newValue }
+                        options: [
+                            { displayName: Translation.tr("Transparent"), icon: "opacity", value: "transparent" },
+                            { displayName: Translation.tr("Primary"), icon: "palette", value: "primary" },
+                            { displayName: Translation.tr("Black"), icon: "contrast", value: "black" }
+                        ]
+                    }
+                    ConfigSlider {
+                        buttonIcon: "colorize"
+                        text: Translation.tr("Tint strength (%)")
+                        usePercentTooltip: false
+                        from: 0; to: 100
+                        stopIndicatorValues: [10]
+                        value: Config.options.background.widgets.glass.tintStrength * 100
+                        onValueChanged: { Config.options.background.widgets.glass.tintStrength = Math.round(value) / 100 }
+                    }
+                    ConfigSlider {
+                        buttonIcon: "crop_free"
+                        text: Translation.tr("Edge width (px)")
+                        usePercentTooltip: false
+                        from: 4; to: 40
+                        stopIndicatorValues: [18]
+                        value: Config.options.background.widgets.glass.rimWidth
+                        onValueChanged: { Config.options.background.widgets.glass.rimWidth = Math.round(value) }
+                    }
+                    ConfigSlider {
+                        buttonIcon: "lens_blur"
+                        text: Translation.tr("Refraction")
+                        usePercentTooltip: false
+                        from: 0; to: 80
+                        stopIndicatorValues: [32]
+                        value: Config.options.background.widgets.glass.pull
+                        onValueChanged: { Config.options.background.widgets.glass.pull = Math.round(value) }
+                    }
+                    ConfigSlider {
+                        buttonIcon: "gradient"
+                        text: Translation.tr("Color split (%)")
+                        usePercentTooltip: false
+                        from: 0; to: 30
+                        stopIndicatorValues: [8]
+                        value: Config.options.background.widgets.glass.split * 100
+                        onValueChanged: { Config.options.background.widgets.glass.split = Math.round(value) / 100 }
+                    }
+                    ConfigSlider {
+                        buttonIcon: "blur_on"
+                        text: Translation.tr("Blur")
+                        usePercentTooltip: false
+                        from: 1; to: 16
+                        stopIndicatorValues: [2]
+                        value: Config.options.background.widgets.glass.haze
+                        onValueChanged: { Config.options.background.widgets.glass.haze = Math.round(value) }
+                    }
+                    ConfigSlider {
+                        buttonIcon: "palette"
+                        text: Translation.tr("Vividness (%)")
+                        usePercentTooltip: false
+                        from: 50; to: 200
+                        stopIndicatorValues: [135]
+                        value: Config.options.background.widgets.glass.vividness * 100
+                        onValueChanged: { Config.options.background.widgets.glass.vividness = Math.round(value) / 100 }
+                    }
+                    ConfigSlider {
+                        buttonIcon: "flare"
+                        text: Translation.tr("Edge shine (%)")
+                        usePercentTooltip: false
+                        from: 0; to: 150
+                        stopIndicatorValues: [75]
+                        value: Config.options.background.widgets.glass.sheen * 100
+                        onValueChanged: { Config.options.background.widgets.glass.sheen = Math.round(value) / 100 }
+                    }
+                    RippleButtonWithIcon {
+                        Layout.fillWidth: true
+                        materialIcon: "restart_alt"
+                        mainText: Translation.tr("Reset glass")
+                        onClicked: {
+                            const g = Config.options.background.widgets.glass;
+                            g.tint = "transparent";
+                            g.tintStrength = 0.1;
+                            g.rimWidth = 18;
+                            g.pull = 32;
+                            g.split = 0.08;
+                            g.haze = 2;
+                            g.vividness = 1.35;
+                            g.sheen = 0.75;
+                        }
                     }
                 }
             }
@@ -912,6 +1052,24 @@ ContentPage {
                         stepSize: 1
                         onValueChanged: { Config.options.dock.iconSpacing = value }
                     }
+                    ConfigSpinBox {
+                        icon: "height"
+                        text: Translation.tr("Dock height")
+                        value: Config.options.dock.height
+                        from: 36
+                        to: 100
+                        stepSize: 2
+                        onValueChanged: { Config.options.dock.height = value }
+                    }
+                    ConfigSpinBox {
+                        icon: "vertical_align_bottom"
+                        text: Translation.tr("Hover trigger height (px)")
+                        value: Config.options.dock.hoverRegionHeight
+                        from: 1
+                        to: 20
+                        stepSize: 1
+                        onValueChanged: { Config.options.dock.hoverRegionHeight = value }
+                    }
                 }
             }
 
@@ -1077,6 +1235,15 @@ ContentPage {
                         Config.options.overlay.darkenScreen = checked;
                     }
                 }
+                ConfigSpinBox {
+                    icon: "opacity"
+                    text: Translation.tr("Clickthrough opacity (%)")
+                    value: Math.round(Config.options.overlay.clickthroughOpacity * 100)
+                    from: 10; to: 100; stepSize: 5
+                    onValueChanged: {
+                        Config.options.overlay.clickthroughOpacity = value / 100.0;
+                    }
+                }
             }
 
             ContentSubsection {
@@ -1101,6 +1268,42 @@ ContentPage {
                                 Config.options.overlay.floatingImage.imageSource = floatingImageSourceField.value;
                             }
                         }
+                    }
+                    ConfigSpinBox {
+                        icon: "zoom_in"
+                        text: Translation.tr("Image scale (%)")
+                        value: Math.round(Config.options.overlay.floatingImage.scale * 100)
+                        from: 10; to: 200; stepSize: 5
+                        onValueChanged: {
+                            Config.options.overlay.floatingImage.scale = value / 100.0;
+                        }
+                    }
+                }
+            }
+
+            ContentSubsection {
+                title: Translation.tr("Shell Windows & On-screen Keyboard")
+                GroupedList {
+                    ConfigRow {
+                        uniform: true
+                        ConfigSwitch {
+                            buttonIcon: "title"
+                            text: Translation.tr("Show shell titlebars")
+                            checked: Config.options.windows.showTitlebar
+                            onCheckedChanged: { Config.options.windows.showTitlebar = checked }
+                        }
+                        ConfigSwitch {
+                            buttonIcon: "format_align_center"
+                            text: Translation.tr("Center title")
+                            checked: Config.options.windows.centerTitle
+                            onCheckedChanged: { Config.options.windows.centerTitle = checked }
+                        }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "keyboard"
+                        text: Translation.tr("Pin on-screen keyboard on startup")
+                        checked: Config.options.osk.pinnedOnStartup
+                        onCheckedChanged: { Config.options.osk.pinnedOnStartup = checked }
                     }
                 }
             }
@@ -1361,6 +1564,16 @@ ContentPage {
                         Config.options.wallpaperSelector.showSearchbar = checked;
                     }
                 }
+                ConfigSelectionArray {
+                    text: Translation.tr("Sort order")
+                    icon: "sort"
+                    currentValue: Config.options.wallpaperSelector.sortMode
+                    onSelected: newValue => { Config.options.wallpaperSelector.sortMode = newValue }
+                    options: [
+                        { displayName: Translation.tr("Recent"), icon: "schedule", value: "time" },
+                        { displayName: Translation.tr("Name"), icon: "sort_by_alpha", value: "name" }
+                    ]
+                }
                 ConfigTextArea {
                     id: userPathField
                     Layout.fillWidth: true
@@ -1553,6 +1766,13 @@ ContentPage {
                     value: Config.options.appearance.wallpaperTheming.terminalGenerationProps.termFgBoost * 100
                     from: 0; to: 100; stepSize: 10
                     onValueChanged: { Config.options.appearance.wallpaperTheming.terminalGenerationProps.termFgBoost = value / 100 }
+                }
+                ConfigSpinBox {
+                    icon: "inventory_2"
+                    text: Translation.tr("Keep generated icon themes")
+                    value: Config.options.appearance.icons.keepGenerated
+                    from: 1; to: 20; stepSize: 1
+                    onValueChanged: { Config.options.appearance.icons.keepGenerated = value }
                 }
             }
         }

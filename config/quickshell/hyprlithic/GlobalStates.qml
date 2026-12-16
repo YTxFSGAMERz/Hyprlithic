@@ -37,6 +37,18 @@ Singleton {
     property var settingsTarget: null
 
     function openSettingsAt(pageId, label, section, subsection) {
+        if (Config.options.settings.style === "dashboard") {
+            const groupMap = {
+                general: Translation.tr("General"),
+                interface: Translation.tr("Interface"),
+                bar: Translation.tr("Bar"),
+                desktop: Translation.tr("Desktop"),
+                hyprland: Translation.tr("Hyprland"),
+                services: Translation.tr("Services"),
+            };
+            root.dashboardPage = 4;
+            if (groupMap[pageId]) root.dashboardGroup = groupMap[pageId];
+        }
         root.settingsOpen = true;
         Qt.callLater(() => {
             root.settingsTarget = { page: pageId, label: label ?? "", section: section ?? "", subsection: subsection ?? "" };

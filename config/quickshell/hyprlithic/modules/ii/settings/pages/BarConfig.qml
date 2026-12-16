@@ -306,6 +306,57 @@ ContentPage {
                         ]
                     }
                 }
+                ConfigRow {
+                    uniform: true
+                    visible: Config.options.bar.autoHide.enable
+                    ConfigSpinBox {
+                        icon: "width"
+                        text: Translation.tr("Hover region width (px)")
+                        value: Config.options.bar.autoHide.hoverRegionWidth
+                        from: 1; to: 20; stepSize: 1
+                        onValueChanged: { Config.options.bar.autoHide.hoverRegionWidth = value }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "open_with"
+                        text: Translation.tr("Push windows")
+                        checked: Config.options.bar.autoHide.pushWindows
+                        onCheckedChanged: { Config.options.bar.autoHide.pushWindows = checked }
+                    }
+                }
+                ConfigRow {
+                    uniform: true
+                    visible: Config.options.bar.autoHide.enable
+                    ConfigSwitch {
+                        buttonIcon: "keyboard_command_key"
+                        text: Translation.tr("Show when pressing Super")
+                        checked: Config.options.bar.autoHide.showWhenPressingSuper.enable
+                        onCheckedChanged: { Config.options.bar.autoHide.showWhenPressingSuper.enable = checked }
+                    }
+                    ConfigSpinBox {
+                        enabled: Config.options.bar.autoHide.showWhenPressingSuper.enable
+                        icon: "timer"
+                        text: Translation.tr("Super reveal delay (ms)")
+                        value: Config.options.bar.autoHide.showWhenPressingSuper.delay
+                        from: 0; to: 1000; stepSize: 20
+                        onValueChanged: { Config.options.bar.autoHide.showWhenPressingSuper.delay = value }
+                    }
+                }
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "shadow"
+                        visible: Config.options.bar.cornerStyle === 1
+                        text: Translation.tr("Float style shadow")
+                        checked: Config.options.bar.floatStyleShadow
+                        onCheckedChanged: { Config.options.bar.floatStyleShadow = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "info"
+                        text: Translation.tr("Verbose bar labels")
+                        checked: Config.options.bar.verbose
+                        onCheckedChanged: { Config.options.bar.verbose = checked }
+                    }
+                }
                 ConfigSwitch {
                     buttonIcon: "expand"
                     enabled: Config.options.bar.showFrame
@@ -494,6 +545,19 @@ ContentPage {
                     buttonIcon: "colors"; text: Translation.tr("Tint icons")
                     checked: Config.options.tray.monochromeIcons
                     onCheckedChanged: { Config.options.tray.monochromeIcons = checked; }
+                }
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "filter_alt"; text: Translation.tr("Filter passive items")
+                        checked: Config.options.tray.filterPassive
+                        onCheckedChanged: { Config.options.tray.filterPassive = checked; }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "badge"; text: Translation.tr("Show item IDs")
+                        checked: Config.options.tray.showItemId
+                        onCheckedChanged: { Config.options.tray.showItemId = checked; }
+                    }
                 }
             }
         }
@@ -738,6 +802,25 @@ ContentPage {
                         { displayName: Translation.tr("Icons"), icon: "interests",              value: "icon" },
                     ]
                 }
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "contrast"; text: Translation.tr("Monochrome workspace icons")
+                        checked: Config.options.bar.workspaces.monochromeIcons
+                        onCheckedChanged: { Config.options.bar.workspaces.monochromeIcons = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "terminal"; text: Translation.tr("Use Nerd Font glyphs")
+                        checked: Config.options.bar.workspaces.useNerdFont
+                        onCheckedChanged: { Config.options.bar.workspaces.useNerdFont = checked }
+                    }
+                }
+                ConfigSpinBox {
+                    icon: "timer"; text: Translation.tr("Number reveal delay (ms)")
+                    value: Config.options.bar.workspaces.showNumberDelay
+                    from: 0; to: 1500; stepSize: 50
+                    onValueChanged: { Config.options.bar.workspaces.showNumberDelay = value }
+                }
             }
         }
 
@@ -853,6 +936,37 @@ ContentPage {
                         Config.options.resources.updateInterval = value;
                     }
                 }
+                ConfigSpinBox {
+                    icon: "history"
+                    text: Translation.tr("History samples")
+                    value: Config.options.resources.historyLength
+                    from: 10; to: 300; stepSize: 10
+                    onValueChanged: { Config.options.resources.historyLength = value }
+                }
+                ConfigRow {
+                    uniform: true
+                    ConfigSpinBox {
+                        icon: "planner_review"
+                        text: Translation.tr("CPU warning (%)")
+                        value: Config.options.bar.resources.cpuWarningThreshold
+                        from: 50; to: 100; stepSize: 5
+                        onValueChanged: { Config.options.bar.resources.cpuWarningThreshold = value }
+                    }
+                    ConfigSpinBox {
+                        icon: "memory"
+                        text: Translation.tr("RAM warning (%)")
+                        value: Config.options.bar.resources.memoryWarningThreshold
+                        from: 50; to: 100; stepSize: 5
+                        onValueChanged: { Config.options.bar.resources.memoryWarningThreshold = value }
+                    }
+                }
+                ConfigSpinBox {
+                    icon: "swap_horiz"
+                    text: Translation.tr("Swap warning (%)")
+                    value: Config.options.bar.resources.swapWarningThreshold
+                    from: 50; to: 100; stepSize: 5
+                    onValueChanged: { Config.options.bar.resources.swapWarningThreshold = value }
+                }
             }
         }
 
@@ -872,6 +986,13 @@ ContentPage {
                     text: Translation.tr("Codex")
                     checked: Config.options.bar.aiUsage.codexEnabled
                     onCheckedChanged: Config.options.bar.aiUsage.codexEnabled = checked
+                }
+                ConfigSpinBox {
+                    icon: "av_timer"
+                    text: Translation.tr("Usage refresh interval (s)")
+                    value: Config.options.bar.aiUsage.updateInterval
+                    from: 15; to: 600; stepSize: 15
+                    onValueChanged: { Config.options.bar.aiUsage.updateInterval = value }
                 }
             }
         }
@@ -923,6 +1044,19 @@ ContentPage {
                     onValueChanged: {
                         Config.options.bar.media.maxWidth = value;
                     }
+                }
+                ConfigSpinBox {
+                    icon: "compress"
+                    text: Translation.tr("Min media width")
+                    value: Config.options.bar.media.minWidth
+                    from: 60; to: 300; stepSize: 10
+                    onValueChanged: { Config.options.bar.media.minWidth = value }
+                }
+                ConfigSwitch {
+                    buttonIcon: "lyrics"
+                    text: Translation.tr("Show lyrics in bar")
+                    checked: Config.options.bar.media.showLyrics
+                    onCheckedChanged: { Config.options.bar.media.showLyrics = checked }
                 }
             }
         }

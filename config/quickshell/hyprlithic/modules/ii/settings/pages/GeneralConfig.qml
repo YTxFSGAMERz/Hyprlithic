@@ -290,6 +290,142 @@ ContentPage {
                         Config.options.time.dateFormat = value;
                     }
                 }
+                ConfigRow {
+                    uniform: true
+                    ConfigTextArea {
+                        Layout.fillWidth: true
+                        fieldWidth: 120
+                        buttonIcon: "today"
+                        text: Translation.tr("Short date format")
+                        value: Config.options.time.shortDateFormat
+                        onValueChanged: { Config.options.time.shortDateFormat = value }
+                    }
+                    ConfigTextArea {
+                        Layout.fillWidth: true
+                        fieldWidth: 120
+                        buttonIcon: "event"
+                        text: Translation.tr("Date with year")
+                        value: Config.options.time.dateWithYearFormat
+                        onValueChanged: { Config.options.time.dateWithYearFormat = value }
+                    }
+                }
+            }
+
+            ContentSubsection {
+                title: Translation.tr("Pomodoro")
+                GroupedList {
+                    ConfigRow {
+                        uniform: true
+                        ConfigSpinBox {
+                            icon: "timer"
+                            text: Translation.tr("Focus (min)")
+                            value: Math.round(Config.options.time.pomodoro.focus / 60)
+                            from: 5; to: 120; stepSize: 5
+                            onValueChanged: { Config.options.time.pomodoro.focus = value * 60 }
+                        }
+                        ConfigSpinBox {
+                            icon: "coffee"
+                            text: Translation.tr("Break (min)")
+                            value: Math.round(Config.options.time.pomodoro.breakTime / 60)
+                            from: 1; to: 60; stepSize: 1
+                            onValueChanged: { Config.options.time.pomodoro.breakTime = value * 60 }
+                        }
+                    }
+                    ConfigRow {
+                        uniform: true
+                        ConfigSpinBox {
+                            icon: "weekend"
+                            text: Translation.tr("Long break (min)")
+                            value: Math.round(Config.options.time.pomodoro.longBreak / 60)
+                            from: 5; to: 60; stepSize: 5
+                            onValueChanged: { Config.options.time.pomodoro.longBreak = value * 60 }
+                        }
+                        ConfigSpinBox {
+                            icon: "repeat"
+                            text: Translation.tr("Cycles before long break")
+                            value: Config.options.time.pomodoro.cyclesBeforeLongBreak
+                            from: 1; to: 10; stepSize: 1
+                            onValueChanged: { Config.options.time.pomodoro.cyclesBeforeLongBreak = value }
+                        }
+                    }
+                }
+            }
+        }
+
+        ContentSection {
+            icon: "nightlight"
+            shape: MaterialShape.Shape.Sunny
+            title: Translation.tr("Night Light")
+            GroupedList {
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "schedule"
+                        text: Translation.tr("Automatic night light")
+                        checked: Config.options.light.night.automatic
+                        onCheckedChanged: { Config.options.light.night.automatic = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "flash_off"
+                        text: Translation.tr("Anti-flashbang")
+                        checked: Config.options.light.antiFlashbang.enable
+                        onCheckedChanged: { Config.options.light.antiFlashbang.enable = checked }
+                    }
+                }
+                ConfigSpinBox {
+                    icon: "thermostat"
+                    text: Translation.tr("Color temperature (K)")
+                    value: Config.options.light.night.colorTemperature
+                    from: 1500; to: 6500; stepSize: 100
+                    onValueChanged: { Config.options.light.night.colorTemperature = value }
+                }
+                ConfigRow {
+                    uniform: true
+                    ConfigTextArea {
+                        Layout.fillWidth: true
+                        fieldWidth: 100
+                        buttonIcon: "bedtime"
+                        text: Translation.tr("Start time (HH:mm)")
+                        value: Config.options.light.night.from
+                        onValueChanged: { Config.options.light.night.from = value }
+                    }
+                    ConfigTextArea {
+                        Layout.fillWidth: true
+                        fieldWidth: 100
+                        buttonIcon: "wb_sunny"
+                        text: Translation.tr("End time (HH:mm)")
+                        value: Config.options.light.night.to
+                        onValueChanged: { Config.options.light.night.to = value }
+                    }
+                }
+            }
+        }
+
+        ContentSection {
+            icon: "touchpad_mouse"
+            shape: MaterialShape.Shape.ClamShell
+            title: Translation.tr("Interactions & Scrolling")
+            GroupedList {
+                ConfigSwitch {
+                    buttonIcon: "swipe"
+                    text: Translation.tr("Faster touchpad scrolling in shell")
+                    checked: Config.options.interactions.scrolling.fasterTouchpadScroll
+                    onCheckedChanged: { Config.options.interactions.scrolling.fasterTouchpadScroll = checked }
+                }
+                ConfigSpinBox {
+                    icon: "speed"
+                    enabled: Config.options.interactions.scrolling.fasterTouchpadScroll
+                    text: Translation.tr("Touchpad sensitivity (%)")
+                    value: Math.round(Config.options.interactions.scrolling.touchpadSensitivity * 100)
+                    from: 50; to: 800; stepSize: 25
+                    onValueChanged: { Config.options.interactions.scrolling.touchpadSensitivity = value / 100.0 }
+                }
+                ConfigSwitch {
+                    buttonIcon: "screenshot_monitor"
+                    text: Translation.tr("Hyprland right-edge dead pixel workaround")
+                    checked: Config.options.interactions.deadPixelWorkaround.enable
+                    onCheckedChanged: { Config.options.interactions.deadPixelWorkaround.enable = checked }
+                }
             }
         }
 
@@ -468,6 +604,14 @@ ContentPage {
                     onCheckedChanged: {
                         Config.options.sounds.pomodoro = checked;
                     }
+                }
+                ConfigTextArea {
+                    Layout.fillWidth: true
+                    fieldWidth: 200
+                    buttonIcon: "music_note"
+                    text: Translation.tr("Sound theme")
+                    value: Config.options.sounds.theme
+                    onValueChanged: { Config.options.sounds.theme = value }
                 }
             }
 

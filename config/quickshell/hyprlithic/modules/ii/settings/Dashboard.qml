@@ -16,10 +16,11 @@ Scope {
         sourceComponent: FloatingWindow {
             id: window
             title: "Hyprlithic Settings"
-            color: Appearance.colors.colUiBackground
+            color: Config.options.background.widgets.glass.enable ? "transparent" : Appearance.colors.colUiBackground
 
             WindowGlass {
                 anchors.fill: parent
+                glassEnabled: window.visible && window.settled && window.width > 0 && window.height > 0
                 tint: Appearance.colors.colUiBackground
             }
 

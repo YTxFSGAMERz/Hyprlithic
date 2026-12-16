@@ -288,6 +288,67 @@ ContentPage {
                         Config.options.background.wallpaperAnimation = newValue;
                     }
                 }
+
+                ConfigSwitch {
+                    buttonIcon: "fullscreen_exit"
+                    text: Translation.tr("Hide wallpaper when fullscreen")
+                    checked: Config.options.background.hideWhenFullscreen
+                    onCheckedChanged: { Config.options.background.hideWhenFullscreen = checked }
+                }
+            }
+
+            ContentSubsection {
+                title: Translation.tr("Parallax")
+                GroupedList {
+                    ConfigRow {
+                        uniform: true
+                        ConfigSwitch {
+                            buttonIcon: "view_carousel"
+                            text: Translation.tr("Workspace parallax")
+                            checked: Config.options.background.parallax.enableWorkspace
+                            onCheckedChanged: { Config.options.background.parallax.enableWorkspace = checked }
+                        }
+                        ConfigSwitch {
+                            buttonIcon: "side_navigation"
+                            text: Translation.tr("Sidebar parallax")
+                            checked: Config.options.background.parallax.enableSidebar
+                            onCheckedChanged: { Config.options.background.parallax.enableSidebar = checked }
+                        }
+                    }
+                    ConfigRow {
+                        uniform: true
+                        ConfigSwitch {
+                            buttonIcon: "swap_vert"
+                            text: Translation.tr("Vertical parallax")
+                            checked: Config.options.background.parallax.vertical
+                            onCheckedChanged: { Config.options.background.parallax.vertical = checked }
+                        }
+                        ConfigSwitch {
+                            buttonIcon: "auto_mode"
+                            text: Translation.tr("Auto vertical")
+                            checked: Config.options.background.parallax.autoVertical
+                            onCheckedChanged: { Config.options.background.parallax.autoVertical = checked }
+                        }
+                    }
+                    ConfigSlider {
+                        buttonIcon: "zoom_in"
+                        text: Translation.tr("Workspace zoom (%)")
+                        usePercentTooltip: false
+                        from: 100; to: 150
+                        stopIndicatorValues: [100]
+                        value: Config.options.background.parallax.workspaceZoom * 100
+                        onValueChanged: { Config.options.background.parallax.workspaceZoom = Math.round(value) / 100 }
+                    }
+                    ConfigSlider {
+                        buttonIcon: "widgets"
+                        text: Translation.tr("Widgets parallax (%)")
+                        usePercentTooltip: false
+                        from: 50; to: 200
+                        stopIndicatorValues: [120]
+                        value: Config.options.background.parallax.widgetsFactor * 100
+                        onValueChanged: { Config.options.background.parallax.widgetsFactor = Math.round(value) / 100 }
+                    }
+                }
             }
 
             Connections {
@@ -967,6 +1028,27 @@ ContentPage {
             }
             
             ContentSubsection {
+                visible: Config.options.background.widgets.clock.style === "daily"
+                title: Translation.tr("Daily Clock Settings")
+                GroupedList {
+                    ConfigSelectionArray {
+                        text: Translation.tr("Variant")
+                        icon: "style"
+                        currentValue: Config.options.background.widgets.clock.daily.variant
+                        onSelected: newValue => {
+                            Config.options.background.widgets.clock.daily.variant = newValue;
+                        }
+                        options: [
+                            { displayName: Translation.tr("Badge"), icon: "cookie", value: "badge" },
+                            { displayName: Translation.tr("Morning"), icon: "wb_twilight", value: "morning" },
+                            { displayName: Translation.tr("Script"), icon: "draw", value: "script" },
+                            { displayName: Translation.tr("Bold"), icon: "format_bold", value: "bold" }
+                        ]
+                    }
+                }
+            }
+
+            ContentSubsection {
                 visible: Config.options.background.widgets.clock.style === "pixel"
                 title: Translation.tr("Pixel Clock Settings")
                 GroupedList {
@@ -1592,6 +1674,39 @@ ContentPage {
                 Layout.bottomMargin: 10
 
                 GroupedList {
+                    ConfigRow {
+                        uniform: true
+                        ConfigSwitch {
+                            buttonIcon: "lock"
+                            text: Translation.tr("Lock widget positions")
+                            checked: Config.options.background.widgetsLocked
+                            onCheckedChanged: { Config.options.background.widgetsLocked = checked }
+                        }
+                        ConfigSwitch {
+                            buttonIcon: "shadow"
+                            text: Translation.tr("Widget shadows")
+                            checked: Config.options.background.widgets.shadow
+                            onCheckedChanged: { Config.options.background.widgets.shadow = checked }
+                        }
+                    }
+                    ConfigSwitch {
+                        Layout.fillWidth: true
+                        buttonIcon: "blur_on"
+                        text: Translation.tr("Blur behind widgets")
+                        checked: Config.options.background.widgets.blurWidgets
+                        onCheckedChanged: { Config.options.background.widgets.blurWidgets = checked }
+                    }
+                    ConfigSlider {
+                        Layout.fillWidth: true
+                        enabled: Config.options.background.widgets.blurWidgets
+                        buttonIcon: "deblur"
+                        text: Translation.tr("Widget blur radius")
+                        usePercentTooltip: false
+                        from: 1; to: 64
+                        stopIndicatorValues: [32]
+                        value: Config.options.background.widgets.blurRadius
+                        onValueChanged: { Config.options.background.widgets.blurRadius = value }
+                    }
                     ConfigSwitch {
                         Layout.fillWidth: true
                         buttonIcon: "grid_4x4"
