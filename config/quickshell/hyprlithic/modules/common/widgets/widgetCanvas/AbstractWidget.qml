@@ -16,6 +16,8 @@ MouseArea {
     readonly property bool dragging: drag.active
     property bool showSelectionBorder: true
     property bool pinnedBottom: false
+    property int stackOrder: -1
+    property var widgetCanvas: null
 
     property bool selected: false
     property bool groupDragActive: false
@@ -78,11 +80,19 @@ MouseArea {
     function commitPosition() {}
     function requestDelete() {}
 
-    Component.onCompleted: { var canvas = findCanvas(root.parent); if (canvas) canvas.registerWidget(root) }
+    function syncCanvas() {
+        var canvas = findCanvas(root.parent)
+        if (canvas === root.widgetCanvas) return
+        if (root.widgetCanvas) root.widgetCanvas.unregisterWidget(root)
+        root.widgetCanvas = canvas
+        if (canvas) canvas.registerWidget(root)
+    }
+
+    onParentChanged: syncCanvas()
+    Component.onCompleted: syncCanvas()
 
     Component.onDestruction: {
-        var canvas = findCanvas(root.parent)
-        if (canvas) canvas.unregisterWidget(root)
+        if (root.widgetCanvas) root.widgetCanvas.unregisterWidget(root)
     }
 
     Item {

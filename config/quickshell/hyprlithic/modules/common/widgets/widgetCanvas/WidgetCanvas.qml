@@ -14,6 +14,7 @@ MouseArea {
     property bool centerYActive: false
 
     property var registeredWidgets: []
+    property int _nextStackOrder: 0
     property bool selecting: false
     property point selectionStartPoint: Qt.point(0, 0)
     property rect selectionRect: Qt.rect(0, 0, 0, 0)
@@ -49,6 +50,9 @@ MouseArea {
     }
 
     function registerWidget(widget) {
+        if (widget.stackOrder === undefined || widget.stackOrder < 0)
+            widget.stackOrder = _nextStackOrder++
+        if (root.registeredWidgets.indexOf(widget) !== -1) return
         root.registeredWidgets = root.registeredWidgets.concat([widget])
     }
 

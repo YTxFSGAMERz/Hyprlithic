@@ -59,6 +59,7 @@ AbstractBackgroundWidget {
             sourceComponent: CookieClock {
                 anchors.horizontalCenter: parent.horizontalCenter
                 wallpaperItem: root.wallpaperItem
+                ownerWidget: root
                 originX: root.x
                 originY: root.y
             }
@@ -92,6 +93,7 @@ AbstractBackgroundWidget {
             fade: false
             sourceComponent: PixelClock {
                 wallpaperItem: root.wallpaperItem
+                ownerWidget: root
                 originX: root.x
                 originY: root.y
             }

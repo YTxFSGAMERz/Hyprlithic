@@ -14,6 +14,7 @@ Item {
 
     readonly property bool isVertical: Config.options.background.widgets.clock.pixel.orientation === "vertical"
     required property Item wallpaperItem
+    property var ownerWidget: null
     property real originX: 0
     property real originY: 0
 
@@ -87,6 +88,23 @@ Item {
             verticalAlignment: Text.AlignVCenter
         }
 
+        WidgetBackdrop {
+            id: pixelBackdrop
+            readonly property real margin: blurA.oversample
+            x: -margin
+            y: -margin
+            width: parent.width + margin * 2
+            height: parent.height + margin * 2
+            baseBackdrop: root.wallpaperItem
+            widgetCanvas: root.ownerWidget?.widgetCanvas ?? null
+            ownerWidget: root.ownerWidget
+            overscan: margin
+            active: root.blurWidgets && root.wallpaperItem !== null
+            trackX: root.originX
+            trackY: root.originY
+            visible: root.blurWidgets && root.wallpaperItem !== null
+        }
+
         Item {
             id: tileAFace
             anchors.fill: parent
@@ -130,7 +148,8 @@ Item {
             width: root.tileW
             height: root.tileH
             cardRadius: 0
-            blurSource: root.wallpaperItem
+            blurSource: pixelBackdrop
+            hideSource: true
             tint: root.tintSoft
             tintOpacity: 0.55
             trackX: root.originX + root.pos0X
@@ -187,7 +206,8 @@ Item {
             width: root.tileW
             height: root.tileH
             cardRadius: 0
-            blurSource: root.wallpaperItem
+            blurSource: pixelBackdrop
+            hideSource: true
             tint: root.tintBold
             tintOpacity: 0.55
             trackX: root.originX + root.pos1X
@@ -243,7 +263,8 @@ Item {
             width: root.tileW
             height: root.tileH
             cardRadius: 0
-            blurSource: root.wallpaperItem
+            blurSource: pixelBackdrop
+            hideSource: true
             tint: root.tintBold
             tintOpacity: 0.55
             trackX: root.originX + root.pos2X
@@ -285,7 +306,8 @@ Item {
             width: root.tileW
             height: root.tileH
             cardRadius: 0
-            blurSource: root.wallpaperItem
+            blurSource: pixelBackdrop
+            hideSource: true
             tint: root.tintSoft
             tintOpacity: 0.55
             trackX: root.originX + root.pos3X
@@ -316,7 +338,8 @@ Item {
                 FastBlurred {
                     anchors.fill: parent
                     cardRadius: width / 2
-                    blurSource: root.wallpaperItem
+                    blurSource: pixelBackdrop
+            hideSource: true
                     tint: root.tintBold
                     tintOpacity: 0.55
                     trackX: root.originX + root.colonX
@@ -333,7 +356,8 @@ Item {
                 FastBlurred {
                     anchors.fill: parent
                     cardRadius: width / 2
-                    blurSource: root.wallpaperItem
+                    blurSource: pixelBackdrop
+            hideSource: true
                     tint: root.tintBold
                     tintOpacity: 0.55
                     trackX: root.originX + root.colonX

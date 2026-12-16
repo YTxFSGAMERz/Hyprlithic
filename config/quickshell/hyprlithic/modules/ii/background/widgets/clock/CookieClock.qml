@@ -20,6 +20,7 @@ Item {
     property real implicitSize: 230
 
     required property Item wallpaperItem
+    property var ownerWidget: null
     property real originX: 0
     property real originY: 0
     property bool blurWidgets: Config.options.background.widgets.blurWidgets
@@ -131,11 +132,29 @@ Item {
             }
         }
 
-        // Blurred wallpaper, masked by the cookie shape
+        // Blurred wallpaper + lower widgets, masked by the cookie shape
+        WidgetBackdrop {
+            id: cookieBackdrop
+            readonly property real margin: cookieBlur.oversample
+            x: -margin
+            y: -margin
+            width: parent.width + margin * 2
+            height: parent.height + margin * 2
+            baseBackdrop: root.wallpaperItem
+            widgetCanvas: root.ownerWidget?.widgetCanvas ?? null
+            ownerWidget: root.ownerWidget
+            overscan: margin
+            active: root.blurWidgets && root.wallpaperItem !== null
+            trackX: root.originX + root.x
+            trackY: root.originY + root.y
+            visible: root.blurWidgets && root.wallpaperItem !== null
+        }
+
         FastBlurred {
             id: cookieBlur
             anchors.fill: parent
-            blurSource: root.wallpaperItem
+            blurSource: cookieBackdrop
+            hideSource: true
             cardRadius: 0
             tint: Appearance.colors.colLayer1
             tintOpacity: 0.55

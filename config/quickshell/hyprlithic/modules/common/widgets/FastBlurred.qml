@@ -11,6 +11,7 @@ Item {
     property real blurRadius: Config.options.background.widgets.blurRadius ?? 32
     property real trackX: 0
     property real trackY: 0
+    property bool hideSource: false
 
     readonly property real oversample: blurRadius * 1.5
 
@@ -42,7 +43,7 @@ Item {
                 var pt = root.mapToItem(root.blurSource, -root.oversample, -root.oversample)
                 return Qt.rect(pt.x, pt.y, blur.width, blur.height)
             }
-            hideSource: false
+            hideSource: root.hideSource
             live: true
         }
     }

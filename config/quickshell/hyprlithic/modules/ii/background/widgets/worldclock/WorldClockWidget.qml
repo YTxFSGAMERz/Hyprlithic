@@ -300,9 +300,30 @@ AbstractBackgroundWidget {
                             visible: Config.options.background.widgets.shadow
                         }
 
+                        readonly property bool blurOn: Config.options.background.widgets.blurWidgets && !clockWrapper.glassOn
+                        readonly property bool backdropActive: (clockWrapper.glassOn || blurOn) && root.wallpaperItem !== null
+
+                        WidgetBackdrop {
+                            id: clockBackdrop
+                            readonly property real margin: clockWrapper.blurOn ? clockFastBlur.oversample : 0
+                            x: -margin
+                            y: -margin
+                            width: parent.width + margin * 2
+                            height: parent.height + margin * 2
+                            baseBackdrop: root.wallpaperItem
+                            widgetCanvas: root.widgetCanvas
+                            ownerWidget: root
+                            overscan: margin
+                            active: clockWrapper.backdropActive
+                            trackX: root.x + clockWrapper.x
+                            trackY: root.y + clockWrapper.y
+                            visible: clockWrapper.backdropActive
+                        }
+
                         FrostedGlass {
                             anchors.fill: parent
-                            blurSource: root.wallpaperItem
+                            blurSource: clockBackdrop
+                            hideSource: true
                             cardRadius: Appearance.rounding?.verylarge ?? 30
                             tint: (clockWrapper.cityData?.isDay ?? true)
                                 ? Appearance.colors.colPrimary
@@ -313,16 +334,18 @@ AbstractBackgroundWidget {
                         }
 
                         FastBlurred {
+                            id: clockFastBlur
                             anchors.fill: parent
-                            visible: Config.options.background.widgets.blurWidgets && !clockWrapper.glassOn
-                            blurSource: root.wallpaperItem
+                            visible: clockWrapper.blurOn
+                            blurSource: clockBackdrop
+                            hideSource: true
                             cardRadius: Appearance.rounding?.verylarge ?? 30
                             tint: (clockWrapper.cityData?.isDay ?? true)
                                 ? Appearance.colors.colPrimary
                                 : Appearance.colors.colLayer1
                             tintOpacity: 0.55
-                            trackX: root.x
-                            trackY: root.y
+                            trackX: root.x + clockWrapper.x
+                            trackY: root.y + clockWrapper.y
                         }
 
                         AndroidClock {

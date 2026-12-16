@@ -45,6 +45,10 @@ Item {
     readonly property real floatX: floatPos ? floatPos.x - (floatMonitor?.x ?? 0) : 0
     readonly property real floatY: floatPos ? floatPos.y - (floatMonitor?.y ?? 0) : 0
     readonly property bool wantsFloatTracking: live && floating && !!win?.visible
+    readonly property bool isPersistentSurface: !fullscreenSurface && !popup && !floating
+        && ["quickshell:bar", "quickshell:verticalBar", "quickshell:dock"].includes(win?.WlrLayershell?.namespace ?? "")
+    readonly property bool wantsDesktopCapture: tracking && visible && width > 0 && height > 0 && !fullscreenSurface && (scr?.name ?? "") !== ""
+    readonly property string desktopCaptureUrl: wantsDesktopCapture ? (GlassBackground.captureUrls[scr?.name ?? ""] ?? "") : ""
     property bool claimed: false
 
     function syncClaim() {
@@ -57,8 +61,23 @@ Item {
         }
     }
 
+    function syncDesktopCapture() {
+        const screenName = root.scr?.name ?? ""
+        if (root.wantsDesktopCapture && screenName !== "") {
+            GlassBackground.registerConsumer(root, screenName, root.isPersistentSurface)
+        } else {
+            GlassBackground.unregisterConsumer(root)
+        }
+    }
+
     onWantsFloatTrackingChanged: syncClaim()
-    Component.onDestruction: if (root.claimed) GlassFloating.release()
+    onWantsDesktopCaptureChanged: syncDesktopCapture()
+    onIsPersistentSurfaceChanged: syncDesktopCapture()
+    onScrChanged: syncDesktopCapture()
+    Component.onDestruction: {
+        if (root.claimed) GlassFloating.release()
+        GlassBackground.unregisterConsumer(root)
+    }
 
     function panelOffset(w, s) {
         const a = w.anchors
@@ -157,6 +176,7 @@ Item {
     onVisibleChanged: kick()
     Component.onCompleted: {
         syncClaim()
+        syncDesktopCapture()
         kick()
     }
 
@@ -188,7 +208,7 @@ Item {
         return /\.(mp4|webm|mkv|avi|mov)$/.test(path) ? Config.options.background.thumbnailPath : path
     }
 
-    readonly property var hyprMonitor: scr ? Hyprland.monitorFor(scr) : null
+    readonly property var hyprMonitor: (!fullscreenSurface && scr && (scr.name ?? "") !== "") ? Hyprland.monitorFor(scr) : null
     readonly property var activeWsId: hyprMonitor?.activeWorkspace?.id ?? floatMonitor?.activeWorkspace?.id
     property bool wsSettling: false
     onActiveWsIdChanged: {
@@ -249,7 +269,7 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: root.tracking && root.visible && root.width > 0 && root.height > 0 && !!root.scr && root.wallpaper !== ""
+        active: root.tracking && root.visible && root.width > 0 && root.height > 0 && !!root.scr && root.scr.width > 0 && root.scr.height > 0 && root.wallpaper !== ""
 
         sourceComponent: Item {
             Item {
@@ -269,8 +289,18 @@ Item {
                     cache: true
                 }
 
+                Image {
+                    id: backgroundCapture
+                    anchors.fill: parent
+                    source: root.desktopCaptureUrl
+                    visible: root.desktopCaptureUrl !== ""
+                    asynchronous: false
+                    cache: false
+                    smooth: true
+                }
+
                 Repeater {
-                    model: root.visibleWindows
+                    model: root.width > 0 && root.height > 0 ? root.visibleWindows : []
                     delegate: ScreencopyView {
                         required property var modelData
                         x: modelData.x

@@ -230,6 +230,9 @@ AbstractBackgroundWidget {
                 id: outerRect
                 implicitWidth: root.snapWidth3
                 implicitHeight: root.snapHeight3
+                readonly property bool glassOn: Config.options.background.widgets.glass.enable
+                readonly property bool blurOn: Config.options.background.widgets.blurWidgets && !glassOn
+                readonly property bool backdropActive: (glassOn || blurOn) && root.wallpaperItem !== null
 
                 Item {
                     id: bgImage
@@ -289,7 +292,7 @@ AbstractBackgroundWidget {
                 FastBlur {
                     id: blurredBg
                     anchors.fill: bgImage
-                    visible: !Config.options.background.widgets.blurWidgets 
+                    visible: !Config.options.background.widgets.blurWidgets && !outerRect.glassOn
                     source: bgImage
                     radius: 48
                     layer.enabled: true
@@ -302,15 +305,45 @@ AbstractBackgroundWidget {
                     }
                 }
 
-                FastBlurred {
+                WidgetBackdrop {
+                    id: userCardBackdrop
+                    readonly property real margin: outerRect.blurOn ? userCardBlur.oversample : 0
+                    x: -margin
+                    y: -margin
+                    width: parent.width + margin * 2
+                    height: parent.height + margin * 2
+                    baseBackdrop: root.wallpaperItem
+                    widgetCanvas: root.widgetCanvas
+                    ownerWidget: root
+                    overscan: margin
+                    active: outerRect.backdropActive
+                    trackX: root.x
+                    trackY: root.y
+                    visible: outerRect.backdropActive
+                }
+
+                FrostedGlass {
                     anchors.fill: parent
-                    blurSource: root.wallpaperItem
+                    blurSource: userCardBackdrop
+                    hideSource: true
+                    cardRadius: Appearance.rounding?.verylarge ?? 30
+                    tint: Appearance.colors.colPrimaryContainer
+                    trackX: root.x
+                    trackY: root.y
+                    visible: outerRect.glassOn
+                }
+
+                FastBlurred {
+                    id: userCardBlur
+                    anchors.fill: parent
+                    blurSource: userCardBackdrop
+                    hideSource: true
                     cardRadius: Appearance.rounding?.verylarge ?? 30
                     tint: Appearance.colors.colLayer1
                     tintOpacity: 0.55
-                    trackX: root.x  
+                    trackX: root.x
                     trackY: root.y
-                    visible: Config.options.background.widgets.blurWidgets 
+                    visible: outerRect.blurOn
                 }
 
                 Rectangle {
@@ -318,6 +351,7 @@ AbstractBackgroundWidget {
                     radius: Appearance.rounding?.verylarge ?? 30
                     color: Appearance.colors.colScrim
                     opacity: 0.1
+                    visible: !outerRect.glassOn
                 }
 
                 Rectangle {
@@ -325,7 +359,11 @@ AbstractBackgroundWidget {
                     x: root.blurMargin
                     y: root.avatarSize / 2 + root.blurMargin + 30
                     width: 240
-                    color: Appearance.colors.colPrimaryContainer
+                    color: outerRect.glassOn
+                        ? ColorUtils.transparentize(Appearance.colors.colPrimaryContainer, 0.72)
+                        : Appearance.colors.colPrimaryContainer
+                    border.width: outerRect.glassOn ? 1 : 0
+                    border.color: ColorUtils.transparentize(Appearance.colors.colOnPrimaryContainer, 0.85)
                     radius: Appearance.rounding.large
                     implicitHeight: contentColumn.implicitHeight + 30
 
