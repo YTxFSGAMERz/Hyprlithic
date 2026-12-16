@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=Antigravity
+Comment=Google Antigravity
+GenericName=AI Coding Agent
+Exec=/home/fsociety/.local/bin/nvidia-offload /home/fsociety/.local/opt/antigravity/Antigravity-x64/antigravity --no-sandbox
+Path=/home/fsociety/.local/opt/antigravity/Antigravity-x64
+Icon=/home/fsociety/.local/share/icons/hicolor/256x256/apps/antigravity.png
+Type=Application
+Terminal=false
+StartupNotify=false
+PrefersNonDefaultGPU=true
+StartupWMClass=antigravity
+Categories=Development;
+Keywords=antigravity;agy;ai;agent;

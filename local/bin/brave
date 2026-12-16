@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec /home/fsociety/.local/bin/nvidia-offload /snap/bin/brave "$@"

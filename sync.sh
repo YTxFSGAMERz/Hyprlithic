@@ -84,8 +84,8 @@ for rc in .bashrc .zshrc .profile; do
   fi
 done
 
-# 3. ~/.local/bin, themes, icons, and quickshell user state (excluding transient chat history)
-for bin_name in config-snapshot hyprlithic-mem-reclaim; do
+# 3. ~/.local/bin, themes, icons, curated app overrides, and quickshell user state (excluding transient chat history)
+for bin_name in config-snapshot hyprlithic-mem-reclaim nvidia-offload wine-launcher kitty antigravity google-chrome google-chrome-stable brave firefox blender; do
   if [ -f "$HOME/.local/bin/$bin_name" ]; then
     cp -f "$HOME/.local/bin/$bin_name" "$REPO_DIR/local/bin/$bin_name"
     chmod +x "$REPO_DIR/local/bin/$bin_name"
@@ -95,6 +95,13 @@ done
 for share_sub in themes icons; do
   if [ -d "$HOME/.local/share/$share_sub" ]; then
     rsync "${RSYNC_COMMON[@]}" "$HOME/.local/share/$share_sub/" "$REPO_DIR/local/share/$share_sub/"
+  fi
+done
+
+for desktop_name in antigravity.desktop google-chrome.desktop brave_brave.desktop firefox_firefox.desktop blender_blender.desktop; do
+  if [ -f "$HOME/.local/share/applications/$desktop_name" ]; then
+    mkdir -p "$REPO_DIR/local/share/applications"
+    cp -f "$HOME/.local/share/applications/$desktop_name" "$REPO_DIR/local/share/applications/$desktop_name"
   fi
 done
 

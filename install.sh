@@ -178,7 +178,7 @@ install_configs() {
     chmod +x "$HOME/.local/bin/$bin_name"
   done
 
-  for share_sub in themes icons; do
+  for share_sub in themes icons applications; do
     if [ -d "$REPO_DIR/local/share/$share_sub" ]; then
       rsync -a "$REPO_DIR/local/share/$share_sub/" "$HOME/.local/share/$share_sub/"
     fi

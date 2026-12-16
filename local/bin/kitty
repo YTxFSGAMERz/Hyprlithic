@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Launch Kitty on the AMD Radeon 680M iGPU (Mesa) instead of inheriting
+# global NVIDIA PRIME offload variables from Hyprland's custom/env.lua.
+exec env \
+  -u __NV_PRIME_RENDER_OFFLOAD \
+  -u __GLX_VENDOR_LIBRARY_NAME \
+  -u __VK_LAYER_NV_optimus \
+  -u VK_DRIVER_FILES \
+  -u LIBVA_DRIVER_NAME \
+  -u NVD_BACKEND \
+  /usr/bin/kitty "$@"

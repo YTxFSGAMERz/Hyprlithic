@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec /home/fsociety/.local/bin/nvidia-offload /home/fsociety/.local/opt/antigravity/Antigravity-x64/antigravity --no-sandbox "$@"
