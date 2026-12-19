@@ -53,11 +53,24 @@ Singleton {
         var values = [];
 
         for (const [key, value] of map) {
-            values.push(appEntryComp.createObject(null, { appId: key, toplevels: value.toplevels, pinned: value.pinned }));
+            values.push(appEntryComp.createObject(root, { appId: key, toplevels: value.toplevels, pinned: value.pinned }));
         }
+
+        // Destroy previous entries to avoid leaking QObjects across re-evaluations
+        if (root._prevEntries.length > 0) {
+            const stale = root._prevEntries;
+            Qt.callLater(() => {
+                for (let i = 0; i < stale.length; i++) {
+                    if (stale[i]) stale[i].destroy();
+                }
+            });
+        }
+        root._prevEntries = values;
 
         return values;
     }
+
+    property var _prevEntries: []
 
     component TaskbarAppEntry: QtObject {
         id: wrapper

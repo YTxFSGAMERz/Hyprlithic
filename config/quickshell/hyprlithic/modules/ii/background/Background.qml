@@ -125,7 +125,12 @@ Variants {
                     (callback) => {
                         if (bgRoot.glassSourceHidden || glassCaptureSource.width <= 0 || glassCaptureSource.height <= 0)
                             return false
-                        return glassCaptureSource.grabToImage(callback)
+                        const scale = Math.min(0.5, 960 / glassCaptureSource.width, 540 / glassCaptureSource.height)
+                        const targetSize = Qt.size(
+                            Math.max(1, Math.round(glassCaptureSource.width * scale)),
+                            Math.max(1, Math.round(glassCaptureSource.height * scale))
+                        )
+                        return glassCaptureSource.grabToImage(callback, targetSize)
                     },
                     () => bgRoot.glassSourceHidden
                 )
