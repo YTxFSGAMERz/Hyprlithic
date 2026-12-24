@@ -1,0 +1,18 @@
+[package]
+name = "hyprlithic-ctl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "hyprlithic-ctl"
+path = "src/main.rs"
+
+[dependencies]
+hyprlithic-ipc.workspace = true
+hyprlithic-sys.workspace = true
+hyprlithic-config.workspace = true
+hyprlithic-hypr.workspace = true
+hyprlithic-theme.workspace = true
+hyprlithic-media.workspace = true
+hyprlithic-ai.workspace = true

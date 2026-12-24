@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/hyprlithic-ipc",
+    "crates/hyprlithic-sys",
+    "crates/hyprlithic-config",
+    "crates/hyprlithic-hypr",
+    "crates/hyprlithic-theme",
+    "crates/hyprlithic-media",
+    "crates/hyprlithic-ai",
+    "crates/hyprlithic-daemon",
+    "crates/hyprlithic-ctl",
+    "crates/hyprlithic-shell",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+hyprlithic-ipc = { path = "crates/hyprlithic-ipc" }
+hyprlithic-sys = { path = "crates/hyprlithic-sys" }
+hyprlithic-config = { path = "crates/hyprlithic-config" }
+hyprlithic-hypr = { path = "crates/hyprlithic-hypr" }
+hyprlithic-theme = { path = "crates/hyprlithic-theme" }
+hyprlithic-media = { path = "crates/hyprlithic-media" }
+hyprlithic-ai = { path = "crates/hyprlithic-ai" }
+libc = "0.2.191"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"

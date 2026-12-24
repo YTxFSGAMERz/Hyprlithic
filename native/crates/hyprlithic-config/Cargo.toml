@@ -1,0 +1,9 @@
+[package]
+name = "hyprlithic-config"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hyprlithic-ipc.workspace = true
+libc.workspace = true

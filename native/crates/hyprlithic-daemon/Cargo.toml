@@ -1,0 +1,17 @@
+[package]
+name = "hyprlithic-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "hyprlithic-daemon"
+path = "src/main.rs"
+
+[dependencies]
+hyprlithic-ipc.workspace = true
+hyprlithic-sys.workspace = true
+hyprlithic-config.workspace = true
+hyprlithic-hypr.workspace = true
+hyprlithic-theme.workspace = true
+libc.workspace = true
