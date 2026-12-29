@@ -8,7 +8,9 @@ StartLimitBurst=20
 [Service]
 Type=simple
 UnsetEnvironment=__NV_PRIME_RENDER_OFFLOAD __GLX_VENDOR_LIBRARY_NAME __VK_LAYER_NV_optimus VK_DRIVER_FILES __EGL_VENDOR_LIBRARY_FILENAMES LIBVA_DRIVER_NAME NVD_BACKEND
+ExecStartPre=-/usr/bin/pkill -x qs
 ExecStart=/usr/bin/qs -c hyprlithic
+MemoryMax=1.5G
 Restart=always
 RestartSec=1
 

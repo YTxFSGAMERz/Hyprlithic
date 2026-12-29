@@ -1,0 +1,6 @@
+[Unit]
+Description=Ensure strictly one Hyprlithic qs instance is running
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/hyprlithic-shell-guard
