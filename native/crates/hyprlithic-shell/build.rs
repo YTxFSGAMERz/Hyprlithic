@@ -16,6 +16,7 @@ fn main() {
     println!("cargo:rustc-link-lib=dylib=pangocairo-1.0");
     println!("cargo:rustc-link-lib=dylib=pango-1.0");
     println!("cargo:rustc-link-lib=dylib=cairo");
+    println!("cargo:rustc-link-lib=dylib=fontconfig");
     println!("cargo:rustc-link-lib=dylib=gobject-2.0");
     println!("cargo:rustc-link-lib=dylib=glib-2.0");
 }
