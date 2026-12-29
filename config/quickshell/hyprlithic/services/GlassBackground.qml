@@ -25,8 +25,8 @@ Singleton {
     property var _lastGrabAt: ({})
     property var _dirtyScreens: ({})
 
-    readonly property int transientIntervalMs: 1000
-    readonly property int persistentIntervalMs: 10000
+    readonly property int transientIntervalMs: 1500
+    readonly property int persistentIntervalMs: 30000
 
     function registerSource(screenName, grabFn, isHiddenFn) {
         if (!screenName) return

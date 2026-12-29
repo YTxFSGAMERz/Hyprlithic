@@ -35,6 +35,31 @@ StyledOverlayWidget {
             "history": ResourceUsage.swapUsageHistory,
             "maxAvailableString": ResourceUsage.maxAvailableSwapString
         },
+        {
+            "icon": "developer_board",
+            "name": Translation.tr("iGPU"),
+            "history": ResourceUsage.igpuUsageHistory,
+            "maxAvailableString": ResourceUsage.maxAvailableIgpuString
+        },
+        {
+            "icon": "videogame_asset",
+            "name": Translation.tr("dGPU"),
+            "history": ResourceUsage.dgpuUsageHistory,
+            "maxAvailableString": ResourceUsage.dgpuSuspended ? Translation.tr("Sleeping") : ResourceUsage.maxAvailableDgpuString
+        },
+        {
+            "icon": "battery_full",
+            "name": Translation.tr("Battery"),
+            "history": ResourceUsage.batteryUsageHistory,
+            "maxAvailableString": ResourceUsage.maxAvailableBatteryString
+        },
+        {
+            "icon": "speed",
+            "name": Translation.tr("Network"),
+            "history": ResourceUsage.netUsageHistory,
+            "maxAvailableString": ResourceUsage.maxAvailableNetString,
+            "valueText": ResourceUsage.formatSpeed(ResourceUsage.netTotalSpeed)
+        },
     ]
 
     contentItem: OverlayBackground {
@@ -72,6 +97,7 @@ StyledOverlayWidget {
                 Layout.margins: 8
                 history: root.resources[tabBar.currentIndex]?.history ?? []
                 maxAvailableString: root.resources[tabBar.currentIndex]?.maxAvailableString ?? "--"
+                valueText: root.resources[tabBar.currentIndex]?.valueText ?? ""
             }
         }
     }
@@ -80,6 +106,7 @@ StyledOverlayWidget {
         id: resourceSummary
         required property list<real> history
         required property string maxAvailableString
+        property string valueText: ""
         Layout.fillWidth: true
         Layout.fillHeight: true
         spacing: 12
@@ -87,7 +114,9 @@ StyledOverlayWidget {
         ColumnLayout {
             spacing: 2
             StyledText {
-                text: (resourceSummary.history[resourceSummary.history.length - 1] * 100).toFixed(1) + "%"
+                text: resourceSummary.valueText !== ""
+                    ? resourceSummary.valueText
+                    : ((resourceSummary.history[resourceSummary.history.length - 1] ?? 0) * 100).toFixed(1) + "%"
                 font {
                     family: Appearance.font.family.numbers
                     variableAxes: Appearance.font.variableAxes.numbers

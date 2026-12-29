@@ -66,6 +66,46 @@ BarWidgetSwitcherArea {
                 Layout.leftMargin: shown ? 6 : 0
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
             }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                iconName: "developer_board"
+                label: "iGPU"
+                shown: Config.options.bar.resources.alwaysShowIgpu && ResourceUsage.igpuAvailable
+                percentage: ResourceUsage.igpuUsage
+                Layout.leftMargin: shown ? 6 : 0
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                iconName: "videogame_asset"
+                label: "dGPU"
+                shown: Config.options.bar.resources.alwaysShowDgpu && ResourceUsage.dgpuAvailable
+                percentage: ResourceUsage.dgpuUsage
+                valueText: ResourceUsage.dgpuSuspended ? "zzz" : ""
+                Layout.leftMargin: shown ? 6 : 0
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                iconName: Battery.isCharging ? "battery_charging_full" : "battery_full"
+                label: "BAT"
+                shown: Config.options.bar.resources.alwaysShowBattery && Battery.available
+                percentage: Battery.percentage
+                invertWarning: true
+                warningThreshold: 30
+                Layout.leftMargin: shown ? 6 : 0
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                iconName: "speed"
+                label: "NET"
+                shown: Config.options.bar.resources.alwaysShowNetwork
+                percentage: ResourceUsage.netUsagePercentage
+                valueText: ResourceUsage.formatSpeedCompact(ResourceUsage.netTotalSpeed)
+                Layout.leftMargin: shown ? 6 : 0
+            }
         }
     }
 
@@ -118,6 +158,46 @@ BarWidgetSwitcherArea {
                 percentage: ResourceUsage.swapUsedPercentage
                 Layout.leftMargin: shown ? 6 : 0
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                iconName: "developer_board"
+                label: "iGPU"
+                shown: Config.options.bar.resources.alwaysShowIgpu && ResourceUsage.igpuAvailable
+                percentage: ResourceUsage.igpuUsage
+                Layout.leftMargin: shown ? 6 : 0
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                iconName: "videogame_asset"
+                label: "dGPU"
+                shown: Config.options.bar.resources.alwaysShowDgpu && ResourceUsage.dgpuAvailable
+                percentage: ResourceUsage.dgpuUsage
+                valueText: ResourceUsage.dgpuSuspended ? "zzz" : ""
+                Layout.leftMargin: shown ? 6 : 0
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                iconName: Battery.isCharging ? "battery_charging_full" : "battery_full"
+                label: "BAT"
+                shown: Config.options.bar.resources.alwaysShowBattery && Battery.available
+                percentage: Battery.percentage
+                invertWarning: true
+                warningThreshold: 30
+                Layout.leftMargin: shown ? 6 : 0
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                iconName: "speed"
+                label: "NET"
+                shown: Config.options.bar.resources.alwaysShowNetwork
+                percentage: ResourceUsage.netUsagePercentage
+                valueText: ResourceUsage.formatSpeedCompact(ResourceUsage.netTotalSpeed)
+                Layout.leftMargin: shown ? 6 : 0
             }
         }
     }
@@ -178,6 +258,50 @@ BarWidgetSwitcherArea {
                 percentage: ResourceUsage.swapUsedPercentage
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
             }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                Layout.alignment: Qt.AlignHCenter
+                iconName: "developer_board"
+                label: "iGPU"
+                vertical: true
+                visible: Config.options.bar.resources.alwaysShowIgpu && ResourceUsage.igpuAvailable
+                percentage: ResourceUsage.igpuUsage
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                Layout.alignment: Qt.AlignHCenter
+                iconName: "videogame_asset"
+                label: "dGPU"
+                vertical: true
+                visible: Config.options.bar.resources.alwaysShowDgpu && ResourceUsage.dgpuAvailable
+                percentage: ResourceUsage.dgpuUsage
+                valueText: ResourceUsage.dgpuSuspended ? "zzz" : ""
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                Layout.alignment: Qt.AlignHCenter
+                iconName: Battery.isCharging ? "battery_charging_full" : "battery_full"
+                label: "BAT"
+                vertical: true
+                visible: Config.options.bar.resources.alwaysShowBattery && Battery.available
+                percentage: Battery.percentage
+                invertWarning: true
+                warningThreshold: 30
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                Layout.alignment: Qt.AlignHCenter
+                iconName: "speed"
+                label: "NET"
+                vertical: true
+                visible: Config.options.bar.resources.alwaysShowNetwork
+                percentage: ResourceUsage.netUsagePercentage
+                valueText: ResourceUsage.formatSpeedCompact(ResourceUsage.netTotalSpeed)
+            }
         }
     }
 
@@ -236,6 +360,50 @@ BarWidgetSwitcherArea {
                 visible: Config.options.bar.resources.alwaysShowSwap
                 percentage: ResourceUsage.swapUsedPercentage
                 warningThreshold: Config.options.bar.resources.swapWarningThreshold
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                Layout.alignment: Qt.AlignHCenter
+                iconName: "developer_board"
+                label: "iGPU"
+                vertical: true
+                visible: Config.options.bar.resources.alwaysShowIgpu && ResourceUsage.igpuAvailable
+                percentage: ResourceUsage.igpuUsage
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                Layout.alignment: Qt.AlignHCenter
+                iconName: "videogame_asset"
+                label: "dGPU"
+                vertical: true
+                visible: Config.options.bar.resources.alwaysShowDgpu && ResourceUsage.dgpuAvailable
+                percentage: ResourceUsage.dgpuUsage
+                valueText: ResourceUsage.dgpuSuspended ? "zzz" : ""
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                Layout.alignment: Qt.AlignHCenter
+                iconName: Battery.isCharging ? "battery_charging_full" : "battery_full"
+                label: "BAT"
+                vertical: true
+                visible: Config.options.bar.resources.alwaysShowBattery && Battery.available
+                percentage: Battery.percentage
+                invertWarning: true
+                warningThreshold: 30
+            }
+            Resource {
+                contentColor: root.contentColor
+                contentColorOverridden: root.contentColorOverridden
+                Layout.alignment: Qt.AlignHCenter
+                iconName: "speed"
+                label: "NET"
+                vertical: true
+                visible: Config.options.bar.resources.alwaysShowNetwork
+                percentage: ResourceUsage.netUsagePercentage
+                valueText: ResourceUsage.formatSpeedCompact(ResourceUsage.netTotalSpeed)
             }
         }
     }

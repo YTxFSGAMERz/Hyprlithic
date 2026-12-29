@@ -13,12 +13,16 @@ Item {
     required property double percentage
     property bool vertical: false
     property int warningThreshold: 100
+    property bool invertWarning: false
+    property string valueText: ""
     property bool shown: true
     clip: !vertical
     visible: vertical ? true : width > 0 && height > 0
     implicitWidth:  vertical ? Appearance.sizes.verticalBarWidth : (resourceRowLayout.x < 0 ? 0 : resourceRowLayout.implicitWidth)
     implicitHeight: vertical ? resourceProgress.implicitHeight : Appearance.sizes.barHeight
-    property bool warning: percentage * 100 >= warningThreshold
+    property bool warning: invertWarning
+        ? (percentage * 100 <= warningThreshold)
+        : (percentage * 100 >= warningThreshold)
     readonly property real usage: Math.max(0, Math.min(1, percentage))
     property color usageColor: {
         if (root.warning) return Appearance.colors.colError
@@ -139,7 +143,7 @@ Item {
         Item {
             Layout.alignment: Qt.AlignVCenter
             visible: Config.options.bar.resources.showValue
-            implicitWidth: visible ? fullPercentageTextMetrics.width : 0
+            implicitWidth: visible ? Math.max(fullPercentageTextMetrics.width, percentageText.implicitWidth) : 0
             implicitHeight: percentageText.implicitHeight
             TextMetrics {
                 id: fullPercentageTextMetrics
@@ -151,7 +155,7 @@ Item {
                 anchors.centerIn: parent
                 color: root.contentColorOverridden ? root.contentColor : Appearance.colors.colOnLayer1
                 font.pixelSize: Appearance.font.pixelSize.small
-                text: `${Math.round(root.percentage * 100).toString()}`
+                text: root.valueText !== "" ? root.valueText : `${Math.round(root.percentage * 100).toString()}`
             }
         }
 

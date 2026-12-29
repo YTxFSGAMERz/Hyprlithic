@@ -4,7 +4,8 @@ import qs
 
 MouseArea {
     id: root
-    focus: true 
+    focus: true
+    preventStealing: true
     property int gridSize: 24
     property bool showGrid: false
     readonly property bool isWidgetCanvas: true
@@ -130,7 +131,21 @@ MouseArea {
         if (!root.activeFocus) GlobalStates.desktopWidgetKeyboardFocus = false
     }
 
+    Connections {
+        target: Config.options.background
+        function onWidgetsLockedChanged() {
+            if (Config.options.background.widgetsLocked) {
+                root.selecting = false
+                root.clearSelection()
+            }
+        }
+    }
+
     onPositionChanged: (mouse) => {
+        if (Config.options.background.widgetsLocked) {
+            root.selecting = false
+            return
+        }
         if (!root.selecting) return
         const startX = root.selectionStartPoint.x
         const startY = root.selectionStartPoint.y
@@ -143,6 +158,10 @@ MouseArea {
     }
 
     onReleased: {
+        root.selecting = false
+    }
+
+    onCanceled: {
         root.selecting = false
     }
 

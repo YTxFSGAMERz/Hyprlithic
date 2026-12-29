@@ -190,9 +190,13 @@ Scope {
                 }
             }
 
-            SettingsContent {
-                id: settingsContent
+            Loader {
+                id: settingsContentLoader
                 anchors.fill: parent
+                active: panelWindow.wantsOpen
+                sourceComponent: SettingsContent {
+                    anchors.fill: parent
+                }
             }
         }
     }

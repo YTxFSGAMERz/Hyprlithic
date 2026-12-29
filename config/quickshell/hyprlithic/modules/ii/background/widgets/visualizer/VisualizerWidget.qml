@@ -32,6 +32,8 @@ AbstractBackgroundWidget {
     y: isRing ? targetY : screenHeight - implicitHeight
     draggable: isRing && placementStrategy === "free" && !Config.options.background.widgetsLocked
     hoverEnabled: isRing
+    acceptedButtons: isRing ? (Qt.LeftButton | Qt.RightButton) : Qt.NoButton
+    cursorShape: isRing ? ((draggable && containsPress) ? Qt.ClosedHandCursor : draggable ? Qt.OpenHandCursor : Qt.ArrowCursor) : Qt.ArrowCursor
 
     function restoreXYBinding() {
         root.x = Qt.binding(() => root.isRing ? root.targetX : 0);

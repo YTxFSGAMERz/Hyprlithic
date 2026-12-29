@@ -260,6 +260,15 @@
       "resources": {
         "enable": true,
         "placementStrategy": "free",
+        "showBattery": true,
+        "showCpu": true,
+        "showCpuTemp": false,
+        "showDgpu": false,
+        "showDisk": false,
+        "showIgpu": false,
+        "showNetwork": false,
+        "showRam": true,
+        "showSwap": false,
         "vertical": true,
         "x": 24,
         "y": 672,
@@ -415,9 +424,13 @@
       "showLyrics": false
     },
     "resources": {
+      "alwaysShowBattery": true,
       "alwaysShowCpu": true,
       "alwaysShowCpuTemp": true,
+      "alwaysShowDgpu": true,
       "alwaysShowDisk": true,
+      "alwaysShowIgpu": true,
+      "alwaysShowNetwork": true,
       "alwaysShowRam": true,
       "alwaysShowSwap": true,
       "cpuWarningThreshold": 90,
@@ -828,7 +841,7 @@
       "notify": true,
       "soundVolume": 100
     },
-    "keepRightSidebarLoaded": true,
+    "keepRightSidebarLoaded": false,
     "leftLastPage": "home",
     "leftRememberPage": true,
     "media": {

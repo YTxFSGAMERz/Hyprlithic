@@ -94,8 +94,12 @@ Scope {
 
             Timer {
                 id: submenuCloseTimer
-                interval: 220
-                onTriggered: menuWindow.openSubmenuComponent = null
+                interval: 280
+                onTriggered: {
+                    if (!(submenuLoader.item?.submenuHovered ?? false)) {
+                        menuWindow.openSubmenuComponent = null
+                    }
+                }
             }
 
             MouseArea {
@@ -334,9 +338,24 @@ Scope {
             // SubMenu
             Loader {
                 id: submenuLoader
-                active: menuWindow.openSubmenuComponent !== null
+                readonly property bool isOpen: menuWindow.openSubmenuComponent !== null
+                readonly property bool childHovered: item?.submenuHovered ?? false
+                active: isOpen || opacity > 0.01
+                visible: active
                 width: menuWindow.submenuWidth
-                sourceComponent: menuWindow.openSubmenuComponent
+                sourceComponent: menuWindow.openSubmenuComponent !== null ? menuWindow.openSubmenuComponent : lastSubmenuComponent
+
+                property Component lastSubmenuComponent: null
+                onSourceComponentChanged: {
+                    if (menuWindow.openSubmenuComponent !== null) {
+                        lastSubmenuComponent = menuWindow.openSubmenuComponent
+                    }
+                }
+
+                onChildHoveredChanged: {
+                    if (childHovered) submenuCloseTimer.stop()
+                    else if (!submenuHoverHandler.hovered) submenuCloseTimer.restart()
+                }
 
                 x: (menuCard.x + menuCard.width + 6 + menuWindow.submenuWidth > menuWindow.width)
                     ? menuCard.x - menuWindow.submenuWidth - 6
@@ -347,8 +366,8 @@ Scope {
                     menuWindow.height - (item?.implicitHeight ?? 0) - 8
                 )
 
-                scale: active ? 1.0 : 0.94
-                opacity: active ? 1.0 : 0.0
+                scale: isOpen ? 1.0 : 0.94
+                opacity: isOpen ? 1.0 : 0.0
                 transformOrigin: Item.TopLeft
 
                 Behavior on scale {
@@ -359,8 +378,9 @@ Scope {
                 }
 
                 HoverHandler {
+                    id: submenuHoverHandler
                     onHoveredChanged: {
-                        if (hovered) submenuCloseTimer.stop()
+                        if (hovered || submenuLoader.childHovered) submenuCloseTimer.stop()
                         else submenuCloseTimer.restart()
                     }
                 }

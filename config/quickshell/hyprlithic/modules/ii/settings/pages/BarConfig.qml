@@ -908,6 +908,36 @@ ContentPage {
                         checked: Config.options.bar.resources.alwaysShowSwap
                         onCheckedChanged: { Config.options.bar.resources.alwaysShowSwap = checked }
                     }
+                    ConfigSwitch {
+                        buttonIcon: "battery_full"
+                        text: Translation.tr("Battery")
+                        checked: Config.options.bar.resources.alwaysShowBattery
+                        onCheckedChanged: { Config.options.bar.resources.alwaysShowBattery = checked }
+                    }
+                }
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "developer_board"
+                        text: Translation.tr("iGPU")
+                        checked: Config.options.bar.resources.alwaysShowIgpu
+                        onCheckedChanged: { Config.options.bar.resources.alwaysShowIgpu = checked }
+                    }
+                    ConfigSwitch {
+                        buttonIcon: "videogame_asset"
+                        text: Translation.tr("dGPU")
+                        checked: Config.options.bar.resources.alwaysShowDgpu
+                        onCheckedChanged: { Config.options.bar.resources.alwaysShowDgpu = checked }
+                    }
+                }
+                ConfigRow {
+                    uniform: true
+                    ConfigSwitch {
+                        buttonIcon: "speed"
+                        text: Translation.tr("Network Speed")
+                        checked: Config.options.bar.resources.alwaysShowNetwork
+                        onCheckedChanged: { Config.options.bar.resources.alwaysShowNetwork = checked }
+                    }
                 }
                 ConfigSelectionArray {
                     text: Translation.tr("Style")

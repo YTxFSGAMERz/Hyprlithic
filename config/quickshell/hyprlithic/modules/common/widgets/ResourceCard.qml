@@ -14,6 +14,8 @@ Rectangle {
     property color sublabelColor: Appearance.colors.colOnSurfaceVariant
     property int cardWidth: 150 
     property string valueText: ""
+    property bool invertThresholds: false
+    property bool neutralColor: false
 
     width: cardWidth
     height: 96 
@@ -22,10 +24,18 @@ Rectangle {
     color: Appearance.colors.colSurfaceContainerLow
 
     function usageColor(v) {
+        if (root.neutralColor) return Appearance.colors.colPrimary
+        if (root.invertThresholds) {
+            if (v <= 0.30) return Appearance.colors.colError
+            if (v <= 0.60) return Appearance.colors.colTertiary || Appearance.m3colors.m3tertiary
+            return Appearance.colors.colPrimary
+        }
         if (v > 0.9) return Appearance.colors.colError
         if (v > 0.6) return Appearance.colors.colTertiary || Appearance.m3colors.m3tertiary
         return Appearance.colors.colPrimary
     }
+
+    readonly property bool isCritical: !root.neutralColor && (root.invertThresholds ? root.value <= 0.30 : root.value > 0.9)
 
     ColumnLayout {
         anchors.fill: parent
@@ -91,6 +101,6 @@ Rectangle {
         }
     }
 
-    border.width: root.value > 0.9 ? 1.5 : 0
-    border.color: root.value > 0.9 ? Appearance.colors.colError : "transparent"
+    border.width: root.isCritical ? 1.5 : 0
+    border.color: root.isCritical ? Appearance.colors.colError : "transparent"
 }

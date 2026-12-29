@@ -477,6 +477,15 @@ Singleton {
                         property real y: 100
                         property real z: 0
                         property bool vertical: false
+                        property bool showCpu: true
+                        property bool showCpuTemp: false
+                        property bool showRam: true
+                        property bool showSwap: false
+                        property bool showDisk: false
+                        property bool showIgpu: false
+                        property bool showDgpu: false
+                        property bool showBattery: true
+                        property bool showNetwork: false
                     }
 
                     property JsonObject timers: JsonObject {
@@ -574,6 +583,10 @@ Singleton {
                     property bool alwaysShowCpuTemp: false
                     property bool alwaysShowDisk: false
                     property bool alwaysShowRam: true
+                    property bool alwaysShowIgpu: true
+                    property bool alwaysShowDgpu: true
+                    property bool alwaysShowBattery: true
+                    property bool alwaysShowNetwork: true
                     property int memoryWarningThreshold: 95
                     property int swapWarningThreshold: 85
                     property int cpuWarningThreshold: 90
@@ -914,7 +927,7 @@ Singleton {
                 property string bannerImage: ""
                 property real bannerFocusX: 0.5
                 property real bannerFocusY: 0.5
-                property bool keepRightSidebarLoaded: true
+                property bool keepRightSidebarLoaded: false
                 property string leftLastPage: "home"
                 property bool leftRememberPage: true
                 property JsonObject translator: JsonObject {
