@@ -1,3 +1,6 @@
+mod fan;
+
+use fan::FanController;
 use hyprlithic_config::{
     default_config_path, default_snapshot_dir, snapshot_list, snapshot_prune, snapshot_save,
     validate_config_file,
@@ -57,6 +60,8 @@ fn main() {
 
     let mut monitor = SysMonitor::new();
     let initial = monitor.sample();
+    let mut fan_ctl = FanController::new();
+    fan_ctl.update(&initial);
     let shared_snap = Arc::new(Mutex::new(initial));
 
     // Dedicated telemetry thread: zero subprocess spawns while dGPU is suspended.
@@ -65,7 +70,11 @@ fn main() {
         .name("sys-sampler".to_string())
         .spawn(move || {
             while !SHUTDOWN.load(Ordering::Relaxed) {
-                let res = catch_unwind(AssertUnwindSafe(|| monitor.sample()));
+                let res = catch_unwind(AssertUnwindSafe(|| {
+                    let snap = monitor.sample();
+                    fan_ctl.update(&snap);
+                    snap
+                }));
                 if let Ok(snap) = res
                     && let Ok(mut guard) = sampler_snap.lock()
                 {
