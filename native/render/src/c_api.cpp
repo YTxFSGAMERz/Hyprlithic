@@ -4,8 +4,9 @@
 #include "liquid_glass.hpp"
 #include "wayland_layer.hpp"
 
-#include <pango/pangocairo.h>
 #include <cairo/cairo.h>
+#include <fontconfig/fontconfig.h>
+#include <pango/pangocairo.h>
 #include <memory>
 #include <string>
 
@@ -151,17 +152,22 @@ int hyprlithic_layer_resize(HyprlithicLayerWindow* win, uint32_t width, uint32_t
     return win->win.resize(width, height) ? 1 : 0;
 }
 
-int hyprlithic_layer_present_rgba(
-    HyprlithicLayerWindow* win,
-    const uint8_t* rgba_pixels,
-    uint32_t width,
-    uint32_t height,
-    const HyprlithicGlassParams* glass_params
-) {
-    if (win == nullptr || rgba_pixels == nullptr) {
+int hyprlithic_layer_recapture_backdrop(HyprlithicLayerWindow* win, int32_t output_x, int32_t output_y) {
+    if (win == nullptr) {
         return 0;
     }
-    return win->win.present_rgba(rgba_pixels, width, height, glass_params) ? 1 : 0;
+    return win->win.recapture_backdrop(output_x, output_y) ? 1 : 0;
+}
+
+int hyprlithic_register_font_file(const char* font_path) {
+    if (font_path == nullptr || font_path[0] == '\0') {
+        return 0;
+    }
+    FcConfig* cfg = FcConfigGetCurrent();
+    if (cfg == nullptr) {
+        return 0;
+    }
+    return FcConfigAppFontAddFile(cfg, reinterpret_cast<const FcChar8*>(font_path)) == FcTrue ? 1 : 0;
 }
 
 int hyprlithic_layer_render_resources_ui(
@@ -169,25 +175,21 @@ int hyprlithic_layer_render_resources_ui(
     const HyprlithicTelemetryView* view,
     uint32_t width,
     uint32_t height,
-    int* out_reclaim_x,
-    int* out_reclaim_y,
-    int* out_reclaim_w,
-    int* out_reclaim_h
+    HyprlithicRect* out_pill_rect,
+    HyprlithicRect* out_reclaim_rect
 ) {
     if (win == nullptr || view == nullptr) {
         return 0;
     }
     try {
         std::vector<uint8_t> rgba;
-        hyprlithic::render::RectI btn{};
-        if (!hyprlithic::render::render_resources_ui_rgba(*view, width, height, rgba, btn)) {
+        hyprlithic::render::ResourcesLayoutResult layout{};
+        if (!hyprlithic::render::render_resources_ui_rgba(*view, width, height, rgba, layout)) {
             return 0;
         }
-        if (out_reclaim_x) *out_reclaim_x = btn.x;
-        if (out_reclaim_y) *out_reclaim_y = btn.y;
-        if (out_reclaim_w) *out_reclaim_w = btn.w;
-        if (out_reclaim_h) *out_reclaim_h = btn.h;
-        return win->win.present_rgba(rgba.data(), width, height, nullptr) ? 1 : 0;
+        if (out_pill_rect) *out_pill_rect = layout.pill_rect;
+        if (out_reclaim_rect) *out_reclaim_rect = layout.reclaim_btn;
+        return win->win.present_glass_and_ui(rgba.data(), width, height, layout, view->theme) ? 1 : 0;
     } catch (...) {
         return 0;
     }

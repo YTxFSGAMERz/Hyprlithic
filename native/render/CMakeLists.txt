@@ -13,6 +13,7 @@ pkg_check_modules(WAYLAND_EGL    REQUIRED IMPORTED_TARGET wayland-egl)
 pkg_check_modules(EGL            REQUIRED IMPORTED_TARGET egl)
 pkg_check_modules(GLESV2         REQUIRED IMPORTED_TARGET glesv2)
 pkg_check_modules(PANGOCAIRO     REQUIRED IMPORTED_TARGET pangocairo)
+pkg_check_modules(FONTCONFIG     REQUIRED IMPORTED_TARGET fontconfig)
 
 find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 
@@ -20,6 +21,7 @@ set(PROTO_DIR "${CMAKE_CURRENT_BINARY_DIR}/protocols")
 file(MAKE_DIRECTORY "${PROTO_DIR}")
 
 set(LAYER_SHELL_XML "${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml")
+set(SCREENCOPY_XML "${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-screencopy-unstable-v1.xml")
 set(XDG_SHELL_XML "/usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml")
 
 add_custom_command(
@@ -36,9 +38,17 @@ add_custom_command(
     DEPENDS "${LAYER_SHELL_XML}"
 )
 
+add_custom_command(
+    OUTPUT "${PROTO_DIR}/wlr-screencopy-unstable-v1-client-protocol.h" "${PROTO_DIR}/wlr-screencopy-unstable-v1-protocol.c"
+    COMMAND "${WAYLAND_SCANNER}" client-header "${SCREENCOPY_XML}" "${PROTO_DIR}/wlr-screencopy-unstable-v1-client-protocol.h"
+    COMMAND "${WAYLAND_SCANNER}" private-code  "${SCREENCOPY_XML}" "${PROTO_DIR}/wlr-screencopy-unstable-v1-protocol.c"
+    DEPENDS "${SCREENCOPY_XML}"
+)
+
 add_library(hyprlithic_protocols STATIC
     "${PROTO_DIR}/xdg-shell-protocol.c"
     "${PROTO_DIR}/wlr-layer-shell-unstable-v1-protocol.c"
+    "${PROTO_DIR}/wlr-screencopy-unstable-v1-protocol.c"
 )
 target_include_directories(hyprlithic_protocols PUBLIC "${PROTO_DIR}")
 target_link_libraries(hyprlithic_protocols PUBLIC PkgConfig::WAYLAND_CLIENT)
@@ -58,6 +68,7 @@ target_link_libraries(hyprlithic_render PUBLIC
     PkgConfig::EGL
     PkgConfig::GLESV2
     PkgConfig::PANGOCAIRO
+    PkgConfig::FONTCONFIG
 )
 
 if(ENABLE_ASAN)

@@ -49,56 +49,24 @@ typedef struct HyprlithicInputEvent {
     uint32_t pressed;
 } HyprlithicInputEvent;
 
-/** Creates a headless surfaceless EGL 1.5 + GLES 3.2 renderer (for tests/offscreen). */
-HyprlithicRenderer* hyprlithic_renderer_create_headless(const char* shader_dir);
-
-/** Destroys the renderer and releases all GPU resources. */
-void hyprlithic_renderer_destroy(HyprlithicRenderer* renderer);
-
-/** Returns 1 if all Liquid Glass GLES 3.00 shaders compiled & linked cleanly, else 0. */
-int hyprlithic_renderer_shaders_ready(const HyprlithicRenderer* renderer);
-
-/** Returns the GLES renderer string or NULL. */
-const char* hyprlithic_renderer_gl_version(const HyprlithicRenderer* renderer);
-
-/** Returns last error string (empty string if none). */
-const char* hyprlithic_renderer_last_error(const HyprlithicRenderer* renderer);
-
-/** Renders one Liquid Glass lens card into an offscreen FBO. */
-int hyprlithic_renderer_draw_glass_offscreen(
-    HyprlithicRenderer* renderer,
-    const HyprlithicGlassParams* params,
-    int use_frosted_edge
-);
-
-/** Rasterizes UTF-8 text via Pango+Cairo and reports pixel dimensions. */
-int hyprlithic_renderer_measure_text(
-    const char* text,
-    const char* font_desc,
-    int* out_width,
-    int* out_height
-);
-
-/** Opens a live Wayland wlr-layer-shell surface backed by EGL 1.5 + GLES 3.2. */
-HyprlithicLayerWindow* hyprlithic_layer_create(const HyprlithicLayerConfig* cfg);
-
-/** Destroys a Wayland layer surface and cleans up EGL/Wayland handles. */
-void hyprlithic_layer_destroy(HyprlithicLayerWindow* win);
-
-/** Dispatches pending Wayland events and pops one queued input event (returns 1 if event filled). */
-int hyprlithic_layer_poll(HyprlithicLayerWindow* win, HyprlithicInputEvent* out_event, int timeout_ms);
-
-/** Resizes the layer surface (e.g., to open/close popup area). */
-int hyprlithic_layer_resize(HyprlithicLayerWindow* win, uint32_t width, uint32_t height);
-
-/** Presents an ARGB32 Cairo pixel buffer (width*height*4 premultiplied BGRA) composited with Liquid Glass. */
-int hyprlithic_layer_present_rgba(
-    HyprlithicLayerWindow* win,
-    const uint8_t* rgba_pixels,
-    uint32_t width,
-    uint32_t height,
-    const HyprlithicGlassParams* glass_params
-);
+typedef struct HyprlithicThemeColors {
+    float primary[3];
+    float secondary[3];
+    float tertiary[3];
+    float error[3];
+    float surface_low[3];
+    float surface_container[3];
+    float on_surface[3];
+    float on_surface_variant[3];
+    float base_wash[3];
+    float glass_rim_width;
+    float glass_pull;
+    float glass_split;
+    float glass_haze;
+    float glass_vividness;
+    float glass_sheen;
+    float glass_tint_strength;
+} HyprlithicThemeColors;
 
 typedef struct HyprlithicTelemetryView {
     float cpu_ratio;
@@ -127,25 +95,59 @@ typedef struct HyprlithicTelemetryView {
     char net_total[32];
     char net_compact[24];
     char net_sublabel[64];
-    int popup_open;
-    int reclaim_hover;
+    float popup_anim;        /* 0.0 (closed) .. 1.0 (fully open) */
+    float reclaim_hover;     /* 0.0 .. 1.0 */
     int reclaim_busy;
     char reclaim_label[48];
+    HyprlithicThemeColors theme;
 } HyprlithicTelemetryView;
 
-/** Renders the native Liquid Glass Top Bar pill + optional 2x4 Resources Popup to a live Wayland surface. */
+typedef struct HyprlithicRect {
+    int x;
+    int y;
+    int w;
+    int h;
+} HyprlithicRect;
+
+/** Headless EGL 1.5 + GLES 3.2 renderer (tests/offscreen). */
+HyprlithicRenderer* hyprlithic_renderer_create_headless(const char* shader_dir);
+void hyprlithic_renderer_destroy(HyprlithicRenderer* renderer);
+int hyprlithic_renderer_shaders_ready(const HyprlithicRenderer* renderer);
+const char* hyprlithic_renderer_gl_version(const HyprlithicRenderer* renderer);
+const char* hyprlithic_renderer_last_error(const HyprlithicRenderer* renderer);
+int hyprlithic_renderer_draw_glass_offscreen(
+    HyprlithicRenderer* renderer,
+    const HyprlithicGlassParams* params,
+    int use_frosted_edge
+);
+int hyprlithic_renderer_measure_text(
+    const char* text,
+    const char* font_desc,
+    int* out_width,
+    int* out_height
+);
+
+/** Live Wayland wlr-layer-shell surface backed by EGL 1.5 + GLES 3.2 + wlr-screencopy Liquid Glass. */
+HyprlithicLayerWindow* hyprlithic_layer_create(const HyprlithicLayerConfig* cfg);
+void hyprlithic_layer_destroy(HyprlithicLayerWindow* win);
+int hyprlithic_layer_poll(HyprlithicLayerWindow* win, HyprlithicInputEvent* out_event, int timeout_ms);
+int hyprlithic_layer_resize(HyprlithicLayerWindow* win, uint32_t width, uint32_t height);
+int hyprlithic_layer_recapture_backdrop(HyprlithicLayerWindow* win, int32_t output_x, int32_t output_y);
+
+/** Registers custom TTF font files (MaterialSymbolsRounded, GoogleSansFlex) into fontconfig. */
+int hyprlithic_register_font_file(const char* font_path);
+
+/** Renders true Liquid Glass (real wlr-screencopy backdrop warped via liquidLens.frag)
+ *  + Material 3 Expressive Cairo/Pango overlay onto the live Wayland surface. */
 int hyprlithic_layer_render_resources_ui(
     HyprlithicLayerWindow* win,
     const HyprlithicTelemetryView* view,
     uint32_t width,
     uint32_t height,
-    int* out_reclaim_x,
-    int* out_reclaim_y,
-    int* out_reclaim_w,
-    int* out_reclaim_h
+    HyprlithicRect* out_pill_rect,
+    HyprlithicRect* out_reclaim_rect
 );
 
-/** Returns last error string for a layer window. */
 const char* hyprlithic_layer_last_error(const HyprlithicLayerWindow* win);
 
 #ifdef __cplusplus
