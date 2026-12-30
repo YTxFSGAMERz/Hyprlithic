@@ -1,0 +1,20 @@
+[Unit]
+Description=Hyprlithic Liquid Glass Dock
+PartOf=hyprlithic-shell.service graphical-session.target
+After=graphical-session.target hyprlithic-shell.service
+StartLimitIntervalSec=60
+StartLimitBurst=10
+
+[Service]
+Type=simple
+# Keep dock rendering on the integrated GPU instead of waking a discrete dGPU.
+UnsetEnvironment=__NV_PRIME_RENDER_OFFLOAD __GLX_VENDOR_LIBRARY_NAME __VK_LAYER_NV_optimus VK_DRIVER_FILES __EGL_VENDOR_LIBRARY_FILENAMES LIBVA_DRIVER_NAME NVD_BACKEND
+# Load the compositor Liquid Glass plugin when ABI-compatible; never block dock startup if already loaded or mismatched.
+ExecStartPre=-/usr/bin/hyprctl plugin load %h/.local/share/hyprlithic/plugins/hyprlithic-glass.so
+ExecStart=%h/.local/bin/hyprlithic-dock
+Restart=always
+RestartSec=1
+TimeoutStopSec=5
+
+[Install]
+WantedBy=graphical-session.target hyprlithic-shell.service

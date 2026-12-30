@@ -1,0 +1,19 @@
+[package]
+name = "dock-wayland"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+calloop.workspace = true
+calloop-wayland-source.workspace = true
+dock-config = { path = "../dock-config" }
+dock-ipc = { path = "../dock-ipc" }
+dock-physics = { path = "../dock-physics" }
+dock-render-ffi = { path = "../dock-render-ffi" }
+dock-xdg = { path = "../dock-xdg" }
+libc = "0.2"
+wayland-client.workspace = true
+wayland-protocols.workspace = true
+wayland-protocols-wlr.workspace = true

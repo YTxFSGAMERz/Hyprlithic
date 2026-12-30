@@ -1,0 +1,11 @@
+[package]
+name = "hyprlithic-dock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+dock-ipc = { path = "../dock-ipc" }
+dock-render-ffi = { path = "../dock-render-ffi" }
+dock-wayland = { path = "../dock-wayland" }

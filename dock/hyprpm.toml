@@ -1,0 +1,22 @@
+[repository]
+name = "hyprlithic-dock-plugins"
+authors = ["Hyprlithic"]
+commit_pins = []
+
+[hyprlithic-glass]
+description = "macOS 26 Tahoe Liquid Glass compositor pass for Hyprlithic Dock (tightly-clipped Dual Kawase + Snell refraction + Cauchy dispersion)"
+authors = ["Hyprlithic"]
+output = "cpp/hypr-plugin/glass/build/hyprlithic-glass.so"
+build = [
+    "cmake -S cpp/hypr-plugin/glass -B cpp/hypr-plugin/glass/build -DCMAKE_BUILD_TYPE=Release",
+    "cmake --build cpp/hypr-plugin/glass/build --target hyprlithic-glass -j$(nproc)",
+]
+
+[hyprlithic-genie]
+description = "True GPU mesh-warped Genie minimize/restore animation plugin for Hyprlithic Dock"
+authors = ["Hyprlithic"]
+output = "cpp/hypr-plugin/genie/build/hyprlithic-genie.so"
+build = [
+    "cmake -S cpp/hypr-plugin/genie -B cpp/hypr-plugin/genie/build -DCMAKE_BUILD_TYPE=Release",
+    "cmake --build cpp/hypr-plugin/genie/build --target hyprlithic-genie -j$(nproc)",
+]
