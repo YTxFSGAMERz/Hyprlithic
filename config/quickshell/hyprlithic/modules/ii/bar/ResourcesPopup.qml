@@ -46,6 +46,25 @@ StyledPopup {
         return timePart
     }
 
+    function cpuSublabel() {
+        const ghz = ResourceUsage.cpuGhz > 0 ? ResourceUsage.cpuGhz.toFixed(1) + " GHz" : ""
+        const temp = ResourceUsage.cpuTemp > 0 ? Math.round(ResourceUsage.cpuTemp) + "°C" : ""
+        if (ghz !== "" && temp !== "") return ghz + " · " + temp
+        return ghz || temp || "--"
+    }
+
+    function igpuSublabel() {
+        if (!ResourceUsage.igpuAvailable) return Translation.tr("Unavailable")
+        const vram = ResourceUsage.igpuMemTotal > 0
+            ? (ResourceUsage.igpuMemTotal < 1024
+                ? Math.round(ResourceUsage.igpuMemUsed) + " / " + Math.round(ResourceUsage.igpuMemTotal) + " MB"
+                : (ResourceUsage.igpuMemUsed / 1024).toFixed(1) + " / " + (ResourceUsage.igpuMemTotal / 1024).toFixed(1) + " GB")
+            : ""
+        const temp = ResourceUsage.igpuTemp > 0 ? Math.round(ResourceUsage.igpuTemp) + "°C" : ""
+        if (vram !== "" && temp !== "") return vram + " · " + temp
+        return vram || temp || "AMD"
+    }
+
     function dgpuSublabel() {
         if (!ResourceUsage.dgpuAvailable) return Translation.tr("Unavailable")
         if (ResourceUsage.dgpuSuspended) return Translation.tr("Sleeping")
@@ -84,7 +103,7 @@ StyledPopup {
                     iconText: "planner_review"
                     iconShape: MaterialShape.Shape.Gem
                     value: ResourceUsage.cpuUsage
-                    sublabel: `${Math.round(ResourceUsage.cpuTemp)}°C`
+                    sublabel: root.cpuSublabel()
                     sublabelColor: ResourceUsage.cpuTemp > 80 ? Appearance.colors.colError
                         : ResourceUsage.cpuTemp > 60 ? Appearance.m3colors.m3tertiary
                         : root.fgColor
@@ -96,9 +115,7 @@ StyledPopup {
                     iconShape: MaterialShape.Shape.Pill
                     value: ResourceUsage.igpuUsage
                     valueText: ResourceUsage.igpuAvailable ? "" : "--"
-                    sublabel: ResourceUsage.igpuAvailable
-                        ? (ResourceUsage.igpuTemp > 0 ? `${Math.round(ResourceUsage.igpuTemp)}°C` : "AMD")
-                        : Translation.tr("Unavailable")
+                    sublabel: root.igpuSublabel()
                     sublabelColor: ResourceUsage.igpuTemp > 85 ? Appearance.colors.colError
                         : ResourceUsage.igpuTemp > 70 ? Appearance.m3colors.m3tertiary
                         : root.fgColor

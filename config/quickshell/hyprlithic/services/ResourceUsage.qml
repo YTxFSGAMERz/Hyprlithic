@@ -32,6 +32,7 @@ Singleton {
     property list<real> swapUsageHistory: []
 
     property real cpuTemp: 0
+    property real cpuGhz: 0
     property int consumers: 0
     property real diskTotal: 1
     property real diskUsed: 0
@@ -44,6 +45,8 @@ Singleton {
     property bool igpuAvailable: false
     property real igpuUsage: 0
     property real igpuTemp: 0
+    property real igpuMemUsed: 0
+    property real igpuMemTotal: 0
     property list<real> igpuUsageHistory: []
     property string maxAvailableIgpuString: "AMD iGPU"
 
@@ -103,6 +106,7 @@ Singleton {
 
         cpuUsage = data.cpu.usageRatio ?? 0
         cpuTemp = data.cpu.tempC ?? 0
+        cpuGhz = data.cpu.curGhz ?? 0
         if (data.cpu.maxGhz > 0) {
             maxAvailableCpuString = Math.round(data.cpu.maxGhz) + " GHz"
         }
@@ -117,6 +121,8 @@ Singleton {
             igpuAvailable = !!data.igpu.available
             igpuUsage = data.igpu.usageRatio ?? 0
             igpuTemp = data.igpu.tempC ?? 0
+            igpuMemUsed = data.igpu.memUsedMib ?? 0
+            igpuMemTotal = data.igpu.memTotalMib ?? 0
             if (data.igpu.label) maxAvailableIgpuString = data.igpu.label
         }
 
