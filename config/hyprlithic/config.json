@@ -391,8 +391,7 @@
       "leftLayout": [
         "launcherButton",
         "workspaces",
-        "activeWindow",
-        "docktoPanel"
+        "activeWindow"
       ],
       "middleLayout": [
         "clockWidget",

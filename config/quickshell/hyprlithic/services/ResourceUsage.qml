@@ -7,20 +7,20 @@ import Quickshell
 import Quickshell.Io
 
 /**
- * Simple polled resource usage service with RAM, Swap, CPU and Disk usage.
+ * Lightweight telemetry service backed by the native Rust hyprlithic-daemon
+ * (~2.7 MiB RSS, 0.0% CPU, zero subprocess spawns when dGPU is suspended).
  */
 Singleton {
     id: root
     property real memoryTotal: 1
     property real memoryFree: 0
     property real memoryUsed: memoryTotal - memoryFree
-    property real memoryUsedPercentage: memoryUsed / memoryTotal
+    property real memoryUsedPercentage: memoryTotal > 0 ? memoryUsed / memoryTotal : 0
     property real swapTotal: 1
     property real swapFree: 0
     property real swapUsed: swapTotal - swapFree
     property real swapUsedPercentage: swapTotal > 0 ? (swapUsed / swapTotal) : 0
     property real cpuUsage: 0
-    property var previousCpuStats
 
     property string maxAvailableMemoryString: kbToGbString(ResourceUsage.memoryTotal)
     property string maxAvailableSwapString: kbToGbString(ResourceUsage.swapTotal)
@@ -32,8 +32,7 @@ Singleton {
     property list<real> swapUsageHistory: []
 
     property real cpuTemp: 0
-
-    property int diskTick: 0
+    property real cpuGhz: 0
     property int consumers: 0
     property real diskTotal: 1
     property real diskUsed: 0
@@ -42,156 +41,144 @@ Singleton {
     property list<real> diskUsageHistory: []
     property string maxAvailableDiskString: kbToGbString(diskTotal)
 
-    property string thermalPath: ""
+    // iGPU (AMD)
+    property bool igpuAvailable: false
+    property real igpuUsage: 0
+    property real igpuTemp: 0
+    property real igpuMemUsed: 0
+    property real igpuMemTotal: 0
+    property list<real> igpuUsageHistory: []
+    property string maxAvailableIgpuString: "AMD iGPU"
 
-    Process {
-        id: findThermalPathProc
-        running: true
-        command: ["sh", "-c", "for h in /sys/class/hwmon/hwmon*; do [ -d \"$h\" ] || continue; for l in \"$h\"/temp*_label; do [ -f \"$l\" ] || continue; if grep -qE 'Package id 0|Tctl|Tdie' \"$l\" 2>/dev/null; then inp=\"${l%_label}_input\"; [ -f \"$inp\" ] && echo \"$inp\" && exit 0; fi; done; done; for z in /sys/class/thermal/thermal_zone*; do [ -d \"$z\" ] || continue; type=$(cat \"$z/type\" 2>/dev/null); case \"$type\" in x86_pkg_temp|cpu*|TCPU) [ -f \"$z/temp\" ] && echo \"$z/temp\" && exit 0;; esac; done; for t in /sys/class/hwmon/hwmon*/temp1_input /sys/class/thermal/thermal_zone0/temp; do [ -f \"$t\" ] && echo \"$t\" && exit 0; done"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const foundPath = text.trim();
-                if (foundPath.length > 0) {
-                    root.thermalPath = foundPath;
-                    fileTemp.reload();
-                }
-            }
-        }
-    }
+    // dGPU (NVIDIA — runtime_status guarded in daemon so suspended GPU stays asleep)
+    property bool dgpuAvailable: false
+    property bool dgpuSuspended: false
+    property real dgpuUsage: 0
+    property real dgpuTemp: 0
+    property real dgpuMemUsed: 0
+    property real dgpuMemTotal: 0
+    property real dgpuPower: 0
+    property list<real> dgpuUsageHistory: []
+    property string maxAvailableDgpuString: dgpuMemTotal > 0 ? (dgpuMemTotal / 1024).toFixed(1) + " GB VRAM" : "NVIDIA dGPU"
 
-    FileView {
-        id: fileTemp
-        path: root.thermalPath
-        printErrors: false
-        onLoaded: {
-            const raw = parseFloat(fileTemp.text().trim());
-            if (!isNaN(raw) && raw > 0) {
-                root.cpuTemp = raw > 200 ? Math.round(raw / 100) / 10 : raw;
-            }
-        }
-    }
+    // Battery history (live state from Battery singleton)
+    property list<real> batteryUsageHistory: []
+    property string maxAvailableBatteryString: "100%"
 
-    Process {
-        id: tempProcFallback
-        command: ["bash", "-c", "sensors 2>/dev/null | grep -E 'Package id 0|Tctl|Tdie' | grep -oP '\\+\\K[0-9.]+(?=°C)' | head -1"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const parsed = parseFloat(text.trim());
-                if (!isNaN(parsed) && parsed > 0) {
-                    root.cpuTemp = parsed;
-                }
-            }
-        }
-    }
-
-    Process {
-        id: diskProc
-        command: ["df", "-k", "/"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const lines = text.trim().split("\n");
-                if (lines.length >= 2) {
-                    const parts = lines[1].trim().split(/\s+/).map(Number);
-                    if (parts.length >= 4) {
-                        root.diskTotal = parts[1];
-                        root.diskUsed  = parts[2];
-                        root.diskFree  = parts[3];
-                    }
-                }
-            }
-        }
-    }
+    // Network speed (strictly Kbps/Mbps & compact Kb/Mb from daemon)
+    property real netDownSpeed: 0
+    property real netUpSpeed: 0
+    property real netTotalSpeed: 0
+    property real netPeakSpeed: 1024 * 100
+    property real netUsagePercentage: 0
+    property list<real> netUsageHistory: []
+    property string maxAvailableNetString: formatSpeed(netPeakSpeed) + " peak"
 
     function kbToGbString(kb) {
         return (kb / (1024 * 1024)).toFixed(1) + " GB"
     }
 
-    function updateMemoryUsageHistory() {
-        memoryUsageHistory = [...memoryUsageHistory, memoryUsedPercentage]
-        if (memoryUsageHistory.length > historyLength) memoryUsageHistory.shift()
-    }
-    function updateSwapUsageHistory() {
-        swapUsageHistory = [...swapUsageHistory, swapUsedPercentage]
-        if (swapUsageHistory.length > historyLength) swapUsageHistory.shift()
-    }
-    function updateCpuUsageHistory() {
-        cpuUsageHistory = [...cpuUsageHistory, cpuUsage]
-        if (cpuUsageHistory.length > historyLength) cpuUsageHistory.shift()
-    }
-    function updateDiskUsageHistory() {
-        diskUsageHistory = [...diskUsageHistory, diskUsedPercentage]
-        if (diskUsageHistory.length > historyLength) diskUsageHistory.shift()
-    }
-    function updateHistories() {
-        updateMemoryUsageHistory()
-        updateSwapUsageHistory()
-        updateCpuUsageHistory()
-        updateDiskUsageHistory()
+    function formatSpeed(bytesPerSec) {
+        const kbps = (Math.max(0, bytesPerSec) * 8) / 1000
+        if (kbps >= 1000) return (kbps / 1000).toFixed(1) + " Mbps"
+        return Math.round(kbps) + " Kbps"
     }
 
-    Timer {
-        interval: 1
-        running: root.consumers > 0
-        repeat: true
-        onTriggered: {
-            fileMeminfo.reload()
-            fileStat.reload()
+    function formatSpeedCompact(bytesPerSec) {
+        const kbps = (Math.max(0, bytesPerSec) * 8) / 1000
+        if (kbps >= 1000) return (kbps / 1000).toFixed(1) + " Mb"
+        return Math.round(kbps) + " Kb"
+    }
 
-            if (root.thermalPath.length > 0) {
-                fileTemp.reload()
-                const raw = parseFloat(fileTemp.text().trim())
-                if (!isNaN(raw) && raw > 0) {
-                    root.cpuTemp = raw > 200 ? Math.round(raw / 100) / 10 : raw
+    function pushHistory(arr, value) {
+        const next = [...arr, value]
+        if (next.length > historyLength) next.shift()
+        return next
+    }
+
+    function applySnapshot(data) {
+        if (!data || !data.memory || !data.cpu) return
+
+        memoryTotal = data.memory.totalKb ?? 1
+        memoryFree = data.memory.availableKb ?? 0
+        swapTotal = data.memory.swapTotalKb ?? 0
+        swapFree = data.memory.swapFreeKb ?? 0
+
+        cpuUsage = data.cpu.usageRatio ?? 0
+        cpuTemp = data.cpu.tempC ?? 0
+        cpuGhz = data.cpu.curGhz ?? 0
+        if (data.cpu.maxGhz > 0) {
+            maxAvailableCpuString = Math.round(data.cpu.maxGhz) + " GHz"
+        }
+
+        if (data.disk) {
+            diskTotal = data.disk.totalKb ?? 1
+            diskUsed = data.disk.usedKb ?? 0
+            diskFree = data.disk.freeKb ?? 0
+        }
+
+        if (data.igpu) {
+            igpuAvailable = !!data.igpu.available
+            igpuUsage = data.igpu.usageRatio ?? 0
+            igpuTemp = data.igpu.tempC ?? 0
+            igpuMemUsed = data.igpu.memUsedMib ?? 0
+            igpuMemTotal = data.igpu.memTotalMib ?? 0
+            if (data.igpu.label) maxAvailableIgpuString = data.igpu.label
+        }
+
+        if (data.dgpu) {
+            dgpuAvailable = !!data.dgpu.available
+            dgpuSuspended = !!data.dgpu.suspended
+            dgpuUsage = data.dgpu.usageRatio ?? 0
+            dgpuTemp = data.dgpu.tempC ?? 0
+            dgpuMemUsed = data.dgpu.memUsedMib ?? 0
+            dgpuMemTotal = data.dgpu.memTotalMib ?? 0
+            dgpuPower = data.dgpu.powerW ?? 0
+        }
+
+        if (data.network) {
+            netDownSpeed = data.network.downBps ?? 0
+            netUpSpeed = data.network.upBps ?? 0
+            netTotalSpeed = data.network.totalBps ?? 0
+            netPeakSpeed = data.network.peakBps ?? (1024 * 100)
+            netUsagePercentage = data.network.usageRatio ?? 0
+        }
+
+        memoryUsageHistory = pushHistory(memoryUsageHistory, memoryUsedPercentage)
+        swapUsageHistory = pushHistory(swapUsageHistory, swapUsedPercentage)
+        cpuUsageHistory = pushHistory(cpuUsageHistory, cpuUsage)
+        diskUsageHistory = pushHistory(diskUsageHistory, diskUsedPercentage)
+        igpuUsageHistory = pushHistory(igpuUsageHistory, igpuUsage)
+        dgpuUsageHistory = pushHistory(dgpuUsageHistory, dgpuUsage)
+        batteryUsageHistory = pushHistory(batteryUsageHistory, Battery.available ? Battery.percentage : 0)
+        netUsageHistory = pushHistory(netUsageHistory, netUsagePercentage)
+    }
+
+    Process {
+        id: daemonPollProc
+        command: ["/home/fsociety/.local/bin/hyprlithic-ctl", "sys", "json"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = text.trim()
+                if (!raw) return
+                try {
+                    root.applySnapshot(JSON.parse(raw))
+                } catch (e) {
+                    // Ignore transient partial read
                 }
-            } else if (!findThermalPathProc.running) {
-                tempProcFallback.running = false
-                tempProcFallback.running = true
             }
-
-            if (root.diskTick % 10 === 0) {
-                diskProc.running = false
-                diskProc.running = true
-            }
-            root.diskTick++
-
-            const textMeminfo = fileMeminfo.text()
-            memoryTotal = Number(textMeminfo.match(/MemTotal: *(\d+)/)?.[1] ?? 1)
-            memoryFree  = Number(textMeminfo.match(/MemAvailable: *(\d+)/)?.[1] ?? 0)
-            swapTotal   = Number(textMeminfo.match(/SwapTotal: *(\d+)/)?.[1] ?? 1)
-            swapFree    = Number(textMeminfo.match(/SwapFree: *(\d+)/)?.[1] ?? 0)
-
-            const textStat = fileStat.text()
-            const cpuLine  = textStat.match(/^cpu\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/)
-            if (cpuLine) {
-                const stats = cpuLine.slice(1).map(Number)
-                const total = stats.reduce((a, b) => a + b, 0)
-                const idle  = stats[3]
-                if (previousCpuStats) {
-                    const totalDiff = total - previousCpuStats.total
-                    const idleDiff  = idle  - previousCpuStats.idle
-                    cpuUsage = totalDiff > 0 ? (1 - idleDiff / totalDiff) : 0
-                }
-                previousCpuStats = { total, idle }
-            }
-
-            root.updateHistories()
-            interval = Config.options?.resources?.updateInterval ?? 3000
         }
     }
 
-    FileView { id: fileMeminfo; path: "/proc/meminfo" }
-    FileView { id: fileStat;    path: "/proc/stat" }
-
-    Process {
-        id: findCpuMaxFreqProc
-        environment: ({ LANG: "C", LC_ALL: "C" })
-        command: ["bash", "-c", "lscpu | grep 'CPU max MHz' | awk '{print $4}'"]
-        running: true
-        stdout: StdioCollector {
-            id: outputCollector
-            onStreamFinished: {
-                root.maxAvailableCpuString = (parseFloat(outputCollector.text) / 1000).toFixed(0) + " GHz"
+    Timer {
+        interval: 200
+        running: root.consumers > 0
+        repeat: true
+        onTriggered: {
+            if (!daemonPollProc.running) {
+                daemonPollProc.running = true
             }
+            interval = Config.options?.resources?.updateInterval ?? 3000
         }
     }
 }

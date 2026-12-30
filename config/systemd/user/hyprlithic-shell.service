@@ -1,5 +1,6 @@
 [Unit]
 Description=Hyprlithic Quickshell Desktop Shell
+Wants=hyprlithic-dock.service
 PartOf=graphical-session.target
 After=graphical-session.target
 StartLimitIntervalSec=60
