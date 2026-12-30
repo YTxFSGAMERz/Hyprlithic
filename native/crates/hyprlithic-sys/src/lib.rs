@@ -152,11 +152,18 @@ struct NetTotals {
     at: Instant,
 }
 
+struct AmdIgpuPaths {
+    busy: Option<PathBuf>,
+    temp: Option<PathBuf>,
+    vram_used: Option<PathBuf>,
+    vram_total: Option<PathBuf>,
+}
+
 pub struct SysMonitor {
     cpu_temp_path: Option<PathBuf>,
+    cpu_freq_paths: Vec<PathBuf>,
     cpu_max_ghz: f64,
-    igpu_busy_path: Option<PathBuf>,
-    igpu_temp_path: Option<PathBuf>,
+    igpu: AmdIgpuPaths,
     dgpu_status_path: Option<PathBuf>,
     battery_path: Option<PathBuf>,
     ac_online_paths: Vec<PathBuf>,
@@ -175,17 +182,18 @@ impl Default for SysMonitor {
 impl SysMonitor {
     pub fn new() -> Self {
         let cpu_temp_path = find_cpu_temp_path();
+        let cpu_freq_paths = find_cpu_freq_paths();
         let cpu_max_ghz = find_cpu_max_ghz();
-        let (igpu_busy_path, igpu_temp_path) = find_amd_igpu_paths();
+        let igpu = find_amd_igpu_paths();
         let dgpu_status_path = find_nvidia_status_path();
         let (battery_path, ac_online_paths) = find_power_paths();
 
         let dgpu_available = dgpu_status_path.is_some();
         Self {
             cpu_temp_path,
+            cpu_freq_paths,
             cpu_max_ghz,
-            igpu_busy_path,
-            igpu_temp_path,
+            igpu,
             dgpu_status_path,
             battery_path,
             ac_online_paths,
@@ -264,19 +272,24 @@ impl SysMonitor {
             .and_then(read_temp_c)
             .unwrap_or(0.0);
 
+        let cur_ghz = read_cpu_avg_ghz(&self.cpu_freq_paths);
+
         CpuSnapshot {
             usage_ratio,
             temp_c,
+            cur_ghz,
             max_ghz: self.cpu_max_ghz,
         }
     }
 
     fn sample_igpu(&self) -> IgpuSnapshot {
-        let Some(busy_path) = self.igpu_busy_path.as_deref() else {
+        let Some(busy_path) = self.igpu.busy.as_deref() else {
             return IgpuSnapshot {
                 available: false,
                 usage_ratio: 0.0,
                 temp_c: 0.0,
+                mem_used_mib: 0.0,
+                mem_total_mib: 0.0,
                 label: "Unavailable".to_string(),
             };
         };
@@ -284,14 +297,18 @@ impl SysMonitor {
             .map(|v| (v / 100.0).clamp(0.0, 1.0))
             .unwrap_or(0.0);
         let temp_c = self
-            .igpu_temp_path
+            .igpu
+            .temp
             .as_deref()
             .and_then(read_temp_c)
             .unwrap_or(0.0);
+        let (mem_used_mib, mem_total_mib) = read_igpu_mem_mib(&self.igpu);
         IgpuSnapshot {
             available: true,
             usage_ratio,
             temp_c,
+            mem_used_mib,
+            mem_total_mib,
             label: "AMD iGPU".to_string(),
         }
     }
@@ -632,9 +649,80 @@ fn find_cpu_max_ghz() -> f64 {
     read_f64_file(path).map(|khz| khz / 1_000_000.0).unwrap_or(0.0)
 }
 
-fn find_amd_igpu_paths() -> (Option<PathBuf>, Option<PathBuf>) {
+fn find_cpu_freq_paths() -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir("/sys/devices/system/cpu") else {
+        return Vec::new();
+    };
+    let mut paths = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if let Some(rest) = name.strip_prefix("cpu")
+            && !rest.is_empty()
+            && rest.bytes().all(|b| b.is_ascii_digit())
+        {
+            let freq = entry.path().join("cpufreq/scaling_cur_freq");
+            if freq.is_file() {
+                paths.push(freq);
+            }
+        }
+    }
+    paths.sort();
+    paths
+}
+
+fn avg_khz_to_ghz(samples_khz: impl IntoIterator<Item = f64>) -> f64 {
+    let mut sum = 0.0;
+    let mut count = 0usize;
+    for khz in samples_khz {
+        if khz > 0.0 && khz.is_finite() {
+            sum += khz;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        0.0
+    } else {
+        (sum / count as f64) / 1_000_000.0
+    }
+}
+
+fn read_cpu_avg_ghz(paths: &[PathBuf]) -> f64 {
+    avg_khz_to_ghz(paths.iter().filter_map(|p| read_f64_file(p)))
+}
+
+fn mem_pair_mib(vram: Option<(f64, f64)>) -> (f64, f64) {
+    let Some((used, total)) = vram else {
+        return (0.0, 0.0);
+    };
+    if total <= 0.0 || !total.is_finite() || !used.is_finite() {
+        return (0.0, 0.0);
+    }
+    let mib = 1024.0 * 1024.0;
+    (used.max(0.0) / mib, total / mib)
+}
+
+fn read_mem_pair(used_path: Option<&Path>, total_path: Option<&Path>) -> Option<(f64, f64)> {
+    let (Some(u), Some(t)) = (used_path, total_path) else {
+        return None;
+    };
+    Some((read_f64_file(u)?, read_f64_file(t)?))
+}
+
+fn read_igpu_mem_mib(igpu: &AmdIgpuPaths) -> (f64, f64) {
+    let vram = read_mem_pair(igpu.vram_used.as_deref(), igpu.vram_total.as_deref());
+    mem_pair_mib(vram)
+}
+
+fn find_amd_igpu_paths() -> AmdIgpuPaths {
+    let empty = || AmdIgpuPaths {
+        busy: None,
+        temp: None,
+        vram_used: None,
+        vram_total: None,
+    };
     let Ok(entries) = fs::read_dir("/sys/class/drm") else {
-        return (None, None);
+        return empty();
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
@@ -655,10 +743,19 @@ fn find_amd_igpu_paths() -> (Option<PathBuf>, Option<PathBuf>) {
                     }
                 }
             }
-            return (busy.is_file().then_some(busy), temp);
+            let file_opt = |f: &str| {
+                let p = dev.join(f);
+                p.is_file().then_some(p)
+            };
+            return AmdIgpuPaths {
+                busy: busy.is_file().then_some(busy),
+                temp,
+                vram_used: file_opt("mem_info_vram_used"),
+                vram_total: file_opt("mem_info_vram_total"),
+            };
         }
     }
-    (None, None)
+    empty()
 }
 
 fn find_nvidia_status_path() -> Option<PathBuf> {
@@ -796,5 +893,23 @@ mod tests {
             build_dgpu_sublabel(true, false, 102.4, 6144.0, 43.0),
             "0.1 / 6.0 GB · 43°C"
         );
+    }
+
+    #[test]
+    fn cpu_avg_ghz_ignores_invalid_samples() {
+        assert_eq!(avg_khz_to_ghz([]), 0.0);
+        assert_eq!(avg_khz_to_ghz([0.0, -100.0]), 0.0);
+        let avg = avg_khz_to_ghz([3_000_000.0, 4_000_000.0, 0.0]);
+        assert!((avg - 3.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn igpu_mem_reads_dedicated_vram_only() {
+        let mib = 1024.0 * 1024.0;
+        let (used, total) = mem_pair_mib(Some((463.0 * mib, 512.0 * mib)));
+        assert!((used - 463.0).abs() < 1e-6);
+        assert!((total - 512.0).abs() < 1e-6);
+        assert_eq!(mem_pair_mib(None), (0.0, 0.0));
+        assert_eq!(mem_pair_mib(Some((100.0, 0.0))), (0.0, 0.0));
     }
 }

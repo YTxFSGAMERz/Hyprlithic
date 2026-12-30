@@ -38,6 +38,7 @@ pub struct MemorySnapshot {
 pub struct CpuSnapshot {
     pub usage_ratio: f64,
     pub temp_c: f64,
+    pub cur_ghz: f64,
     pub max_ghz: f64,
 }
 
@@ -54,6 +55,8 @@ pub struct IgpuSnapshot {
     pub available: bool,
     pub usage_ratio: f64,
     pub temp_c: f64,
+    pub mem_used_mib: f64,
+    pub mem_total_mib: f64,
     pub label: String,
 }
 
@@ -116,11 +119,12 @@ impl TelemetrySnapshot {
             s,
             concat!(
                 "{{\"timestampMs\":{},",
-                "\"cpu\":{{\"usageRatio\":{:.4},\"tempC\":{:.1},\"maxGhz\":{:.2}}},",
+                "\"cpu\":{{\"usageRatio\":{:.4},\"tempC\":{:.1},\"curGhz\":{:.2},\"maxGhz\":{:.2}}},",
                 "\"memory\":{{\"totalKb\":{},\"availableKb\":{},\"usedKb\":{},\"usedRatio\":{:.4},",
                 "\"swapTotalKb\":{},\"swapFreeKb\":{},\"swapUsedKb\":{},\"swapUsedRatio\":{:.4}}},",
                 "\"disk\":{{\"totalKb\":{},\"usedKb\":{},\"freeKb\":{},\"usedRatio\":{:.4}}},",
-                "\"igpu\":{{\"available\":{},\"usageRatio\":{:.4},\"tempC\":{:.1},\"label\":\"{}\"}},",
+                "\"igpu\":{{\"available\":{},\"usageRatio\":{:.4},\"tempC\":{:.1},",
+                "\"memUsedMib\":{:.1},\"memTotalMib\":{:.1},\"label\":\"{}\"}},",
                 "\"dgpu\":{{\"available\":{},\"suspended\":{},\"usageRatio\":{:.4},\"tempC\":{:.1},",
                 "\"memUsedMib\":{:.1},\"memTotalMib\":{:.1},\"powerW\":{:.1},\"sublabel\":\"{}\"}},",
                 "\"battery\":{{\"available\":{},\"percentage\":{:.4},\"status\":\"{}\",\"pluggedIn\":{},",
@@ -133,6 +137,7 @@ impl TelemetrySnapshot {
             self.timestamp_ms,
             self.cpu.usage_ratio,
             self.cpu.temp_c,
+            self.cpu.cur_ghz,
             self.cpu.max_ghz,
             self.memory.total_kb,
             self.memory.available_kb,
@@ -149,6 +154,8 @@ impl TelemetrySnapshot {
             self.igpu.available,
             self.igpu.usage_ratio,
             self.igpu.temp_c,
+            self.igpu.mem_used_mib,
+            self.igpu.mem_total_mib,
             json_escape(&self.igpu.label),
             self.dgpu.available,
             self.dgpu.suspended,
