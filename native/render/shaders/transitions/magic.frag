@@ -1,25 +1,20 @@
-#version 150
+#version 300 es
+precision highp float;
+precision highp int;
 
-struct buf
-{
-    mat4 qt_Matrix;
-    float qt_Opacity;
-    float progress;
-    vec2 aspectRatio;
-    vec2 origin;
-};
+uniform float uOpacity;
+uniform float uProgress;
+uniform vec2 uAspectRatio;
+uniform vec2 uOrigin;
+uniform highp sampler2D uFromImage;
+uniform highp sampler2D uToImage;
 
-uniform buf _33;
-
-uniform sampler2D fromImage;
-uniform sampler2D toImage;
-
-in vec2 qt_TexCoord0;
-out vec4 fragColor;
+in vec2 vTexCoord;
+layout(location = 0) out vec4 fragColor;
 
 float getDistance(vec2 uv)
 {
-    vec2 scaled = (uv - _33.origin) * _33.aspectRatio;
+    vec2 scaled = (uv - uOrigin) * uAspectRatio;
     return length(scaled);
 }
 
@@ -30,28 +25,28 @@ float random(vec2 co)
 
 void main()
 {
-    vec2 uv = qt_TexCoord0;
-    float p = clamp(_33.progress, 0.0, 1.0);
+    vec2 uv = vTexCoord;
+    float p = clamp(uProgress, 0.0, 1.0);
     if (p <= 0.0)
     {
-        fragColor = texture(fromImage, uv) * _33.qt_Opacity;
+        fragColor = texture(uFromImage, uv) * uOpacity;
         return;
     }
     if (p >= 1.0)
     {
-        fragColor = texture(toImage, uv) * _33.qt_Opacity;
+        fragColor = texture(uToImage, uv) * uOpacity;
         return;
     }
     vec2 distortedUV = clamp(uv, vec2(0.0), vec2(1.0));
-    vec4 fromColor = texture(toImage, distortedUV);
-    vec4 toColor = texture(fromImage, distortedUV);
+    vec4 fromColor = texture(uToImage, distortedUV);
+    vec4 toColor = texture(uFromImage, distortedUV);
     vec2 param = uv;
     float dist = getDistance(param);
-    vec2 maxVec = max(_33.origin, vec2(1.0) - _33.origin) * _33.aspectRatio;
+    vec2 maxVec = max(uOrigin, vec2(1.0) - uOrigin) * uAspectRatio;
     float maxDistance = length(maxVec);
     float threshold = p * maxDistance;
     vec2 param_1 = uv * 150.0;
     float edgeNoise = smoothstep(0.0, 1.0, random(param_1)) * 0.119999997317790985107421875;
     float blend = smoothstep(threshold - 0.0500000007450580596923828125, threshold + edgeNoise, dist);
-    fragColor = mix(toColor, fromColor, vec4(1.0 - blend)) * _33.qt_Opacity;
+    fragColor = mix(toColor, fromColor, vec4(1.0 - blend)) * uOpacity;
 }

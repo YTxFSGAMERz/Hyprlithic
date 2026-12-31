@@ -326,6 +326,7 @@ bool WaylandLayerWindow::init(const HyprlithicLayerConfig& cfg) {
 }
 
 bool WaylandLayerWindow::init_egl(uint32_t width, uint32_t height) {
+    EglContext::pin_amd_igpu_env();
     egl_display_ = eglGetDisplay(reinterpret_cast<EGLNativeDisplayType>(display_));
     if (egl_display_ == EGL_NO_DISPLAY || !eglInitialize(egl_display_, nullptr, nullptr)) {
         last_error_ = "EGL init failed"; return false;
@@ -347,7 +348,7 @@ bool WaylandLayerWindow::init_egl(uint32_t width, uint32_t height) {
     if (egl_surface_ == EGL_NO_SURFACE || !eglMakeCurrent(egl_display_, egl_surface_, egl_surface_, egl_context_)) {
         last_error_ = "eglCreateWindowSurface/MakeCurrent failed"; return false;
     }
-    eglSwapInterval(egl_display_, 1);
+    eglSwapInterval(egl_display_, 0);
     return true;
 }
 

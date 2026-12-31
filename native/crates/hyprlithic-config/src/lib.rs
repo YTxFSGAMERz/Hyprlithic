@@ -1,3 +1,23 @@
+pub mod json;
+pub mod schema;
+pub mod watcher;
+
+pub use json::{JsonNumber, JsonValue};
+pub use schema::{
+    AppearanceConfig, AppearanceFontsConfig, AppearanceIconsConfig, AppearancePaletteConfig,
+    BackgroundConfig, BackgroundWidgetsConfig, BarAiUsageConfig, BarAutoHideConfig,
+    BarBatteryConfig, BarConfig, BarDividerConfig, BarDynamicIslandConfig, BarIndicatorsConfig,
+    BarLayoutsConfig, BarMediaConfig, BarResourcesConfig, BarTooltipsConfig, BarUtilButtonsConfig,
+    BarWorkspacesConfig, BatteryConfig, CollageConfig, Config, ConfigDocument, GlassConfig,
+    LanguageConfig, LightConfig, LightNightConfig, LiveWallpaperConfig, LockBlurConfig, LockConfig,
+    LockSecurityConfig, NotificationsConfig, OsdConfig, ParallaxConfig, PoliciesConfig,
+    PomodoroConfig, ProfileConfig, ResourcesConfig, SessionConfig, ShowWhenPressingSuperConfig,
+    SidebarCornerOpenConfig, SoundsConfig, TerminalGenerationProps, TimeConfig, TransparencyConfig,
+    TrayConfig, UpdatesConfig, WallpaperThemingConfig, WeatherConfig, WidgetPlacement,
+    WidgetStyleOverride,
+};
+pub use watcher::{ConfigWatcher, InotifyWatcher, WatchEvent, WatchEventKind};
+
 use hyprlithic_ipc::validate_json;
 use std::env;
 use std::fs::{self, File};
@@ -403,5 +423,130 @@ mod tests {
         assert!(render_foot_theme("#11111b", "#cdd6f4", "#89b4fa").contains("background=11111b"));
         assert!(render_fuzzel_theme("#11111b", "#cdd6f4", "#89b4fa").contains("border=89b4fa88"));
         assert!(render_gtk_color_css("#11111b", "#cdd6f4", "#89b4fa").contains("@define-color hyprlithic_accent #89b4fa;"));
+    }
+
+    #[test]
+    fn default_schema_has_exact_appearance_and_bar_leaf_counts() {
+        let doc = ConfigDocument::default();
+        assert_eq!(doc.raw().get("appearance").unwrap().count_leaves(), 36);
+        assert_eq!(doc.raw().get("bar").unwrap().count_leaves(), 84);
+        assert_eq!(doc.config.bar.corner_style, 6);
+        assert_eq!(doc.config.bar.borderless, "pills");
+        assert_eq!(doc.config.bar.tooltips.style, "morph");
+        assert!(doc.config.bar.tooltips.click_to_show);
+        assert_eq!(doc.config.appearance.fake_screen_rounding, 1);
+        assert_eq!(doc.config.appearance.icons.theme, "breeze-dark");
+        assert!(doc.config.background.widgets.glass.enable);
+    }
+
+    #[test]
+    fn preserves_unknown_keys_and_numeric_precision_on_atomic_save() {
+        let dir = env::temp_dir().join(format!("hyprlithic-cfg-preserve-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let p = dir.join("config.json");
+        let seed = r#"{
+  "customTop": { "flag": true, "items": [1, "two", 3] },
+  "appearance": {
+    "extraUnknown": "keep-me",
+    "transparency": { "backgroundTransparency": 0.11589095744680851 }
+  },
+  "bar": {
+    "cornerStyle": 6,
+    "unknownBarSetting": 42
+  },
+  "session": {
+    "confirmActions": true,
+    "customSessionNote": "preserve"
+  }
+}"#;
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&p, seed).unwrap();
+
+        let mut doc = ConfigDocument::load(&p).unwrap();
+        assert!(doc.config.session.present);
+        assert!(doc.config.session.confirm_actions);
+        doc.config.bar.frame_thickness = 12.0;
+        doc.save_atomic(&p, false).unwrap();
+
+        let saved = fs::read_to_string(&p).unwrap();
+        let reparsed = ConfigDocument::parse(&saved).unwrap();
+        assert_eq!(reparsed.config.bar.frame_thickness, 12.0);
+        assert_eq!(
+            reparsed.get_raw("customTop.items").unwrap().as_array().unwrap().len(),
+            3
+        );
+        assert_eq!(
+            reparsed.get_raw("appearance.extraUnknown").and_then(JsonValue::as_str),
+            Some("keep-me")
+        );
+        assert_eq!(
+            reparsed.get_raw("bar.unknownBarSetting").and_then(JsonValue::as_i64),
+            Some(42)
+        );
+        assert_eq!(
+            reparsed.get_raw("session.customSessionNote").and_then(JsonValue::as_str),
+            Some("preserve")
+        );
+        assert!(saved.contains("0.11589095744680851"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn loads_repo_config_json_cleanly() {
+        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let repo_cfg = manifest_dir.join("../../../config/hyprlithic/config.json");
+        if repo_cfg.is_file() {
+            let doc = ConfigDocument::load(&repo_cfg).unwrap();
+            assert_eq!(doc.config.bar.corner_style, 6);
+            assert_eq!(doc.config.bar.frame_thickness, 10.0);
+            assert_eq!(doc.config.notifications.position, "bottom_right");
+            assert_eq!(doc.config.notifications.timeout, 7000);
+            assert_eq!(doc.config.osd.timeout, 1000);
+            assert_eq!(doc.config.policies.ai, 1);
+            assert_eq!(doc.config.policies.weeb, 1);
+            assert!(doc.get_raw("search.prefix.action").is_some());
+            assert!(doc.get_raw("workSafety.triggerCondition.fileKeywords").is_some());
+        }
+    }
+
+    #[test]
+    fn malformed_json_falls_back_with_warning() {
+        let dir = env::temp_dir().join(format!("hyprlithic-cfg-bad-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("config.json");
+        fs::write(&p, b"{ broken json").unwrap();
+        let (doc, warn) = ConfigDocument::load_or_default(&p);
+        assert!(warn.is_some());
+        assert_eq!(doc.config.bar.corner_style, 6);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn inotify_watcher_detects_atomic_rename_and_retains_last_good() {
+        let dir = env::temp_dir().join(format!("hyprlithic-cfg-watch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("config.json");
+        let mut initial = ConfigDocument::default();
+        initial.save_atomic(&p, false).unwrap();
+
+        let (mut watcher, warn) = ConfigWatcher::open(p.clone()).unwrap();
+        assert!(warn.is_none());
+        assert!(watcher.fd() >= 0);
+
+        // Valid atomic update
+        initial.config.osd.timeout = 2500;
+        initial.save_atomic(&p, false).unwrap();
+        let reloaded = watcher.poll_reload(250).expect("expected reload event").unwrap();
+        assert_eq!(reloaded.config.osd.timeout, 2500);
+
+        // Corrupt edit retains last-good config
+        atomic_write(&p, b"{ not valid", false).unwrap();
+        let err = watcher.poll_reload(250).expect("expected error event");
+        assert!(err.is_err());
+        assert_eq!(watcher.current().config.osd.timeout, 2500);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

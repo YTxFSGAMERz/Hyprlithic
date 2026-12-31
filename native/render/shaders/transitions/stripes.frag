@@ -1,29 +1,24 @@
-#version 150
+#version 300 es
+precision highp float;
+precision highp int;
 
-struct buf
-{
-    mat4 qt_Matrix;
-    float qt_Opacity;
-    float progress;
-    float aspectX;
-    float aspectY;
-    vec2 aspectRatio;
-    vec2 origin;
-};
+uniform float uOpacity;
+uniform float uProgress;
+uniform float uAspectX;
+uniform float uAspectY;
+uniform vec2 uAspectRatio;
+uniform vec2 uOrigin;
+uniform highp sampler2D uFromImage;
+uniform highp sampler2D uToImage;
 
-uniform buf ubuf;
-
-uniform sampler2D fromImage;
-uniform sampler2D toImage;
-
-in vec2 qt_TexCoord0;
-out vec4 fragColor;
+in vec2 vTexCoord;
+layout(location = 0) out vec4 fragColor;
 
 void main()
 {
-    vec2 uv = qt_TexCoord0;
-    vec4 color1 = texture(fromImage, uv);
-    vec4 color2 = texture(toImage, uv);
+    vec2 uv = vTexCoord;
+    vec4 color1 = texture(uFromImage, uv);
+    vec4 color2 = texture(uToImage, uv);
     float stripes = 12.0;
     float angleRad = 0.52359879016876220703125;
     float edgeSmooth = 0.0199999995529651641845703125;
@@ -40,13 +35,13 @@ void main()
     float maxDelay = 0.100000001490116119384765625;
     float stripeDelay = normalizedPos * maxDelay;
     float stripeProgress;
-    if (ubuf.progress <= stripeDelay)
+    if (uProgress <= stripeDelay)
     {
         stripeProgress = 0.0;
     }
     else
     {
-        if (ubuf.progress >= (stripeDelay + (1.0 - maxDelay)))
+        if (uProgress >= (stripeDelay + (1.0 - maxDelay)))
         {
             stripeProgress = 1.0;
         }
@@ -54,7 +49,7 @@ void main()
         {
             float activeStart = stripeDelay;
             float activeEnd = stripeDelay + (1.0 - maxDelay);
-            stripeProgress = (ubuf.progress - activeStart) / (activeEnd - activeStart);
+            stripeProgress = (uProgress - activeStart) / (activeEnd - activeStart);
         }
     }
     float perpRange = maxPerp - minPerp;
@@ -77,13 +72,13 @@ void main()
     {
         mask = 1.0 - smoothstep(edgePos - edgeSmooth, edgePos + edgeSmooth, perpCoord);
     }
-    if (ubuf.progress <= 0.0)
+    if (uProgress <= 0.0)
     {
         fragColor = color1;
     }
     else
     {
-        if (ubuf.progress >= 1.0)
+        if (uProgress >= 1.0)
         {
             fragColor = color2;
         }
@@ -98,7 +93,7 @@ void main()
             fragColor.x = _274.x;
             fragColor.y = _274.y;
             fragColor.z = _274.z;
-            float vignette = 1.0 - ((ubuf.progress * 0.100000001490116119384765625) * (1.0 - (abs(stripeProgress - 0.5) * 2.0)));
+            float vignette = 1.0 - ((uProgress * 0.100000001490116119384765625) * (1.0 - (abs(stripeProgress - 0.5) * 2.0)));
             vec4 _295 = fragColor;
             vec3 _297 = _295.xyz * vignette;
             fragColor.x = _297.x;
@@ -106,5 +101,5 @@ void main()
             fragColor.z = _297.z;
         }
     }
-    fragColor *= ubuf.qt_Opacity;
+    fragColor *= uOpacity;
 }

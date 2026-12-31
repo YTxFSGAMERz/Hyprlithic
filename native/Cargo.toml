@@ -10,6 +10,8 @@ members = [
     "crates/hyprlithic-ai",
     "crates/hyprlithic-daemon",
     "crates/hyprlithic-ctl",
+    "crates/hyprlithic-services",
+    "crates/hyprlithic-ui",
     "crates/hyprlithic-shell",
 ]
 
@@ -26,6 +28,8 @@ hyprlithic-hypr = { path = "crates/hyprlithic-hypr" }
 hyprlithic-theme = { path = "crates/hyprlithic-theme" }
 hyprlithic-media = { path = "crates/hyprlithic-media" }
 hyprlithic-ai = { path = "crates/hyprlithic-ai" }
+hyprlithic-services = { path = "crates/hyprlithic-services" }
+hyprlithic-ui = { path = "crates/hyprlithic-ui" }
 libc = "0.2.191"
 
 [profile.release]

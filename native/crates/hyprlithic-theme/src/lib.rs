@@ -1,3 +1,27 @@
+pub mod color;
+pub mod fonts;
+pub mod icons;
+pub mod palette;
+pub mod translation;
+
+pub use color::{Hsl, Rgba, mix, soften_for_oled, solve_overlay_color, transparentize};
+pub use fonts::{
+    FontPixelSizes, FontTokens, FontVariableAxes, FontsLoader, HANDWRITING_FAMILIES,
+    ICON_MATERIAL_FAMILY,
+};
+pub use icons::{
+    EffectiveIconTheme, IconStatus, default_icon_status_path, load_icon_status, resolve_icon_path,
+    resolve_icon_path_in, select_effective_icon_theme, xdg_icon_search_dirs,
+};
+pub use palette::{
+    AppearanceRounding, AppearanceSizes, AppearanceTokens, BarTextTokens, M3Colors, ThemeLoader,
+    ThemeMode, auto_background_transparency, auto_background_transparency_raw,
+    background_transparency, content_transparency, default_colors_json_path,
+    default_lock_colors_json_path, glass_content_transparency, is_light_luminance,
+    resolve_bar_text_tokens, resolve_dark_mode, wallpaper_vibrancy,
+};
+pub use translation::Translation;
+
 use hyprlithic_config::atomic_write;
 use hyprlithic_ipc::validate_json;
 use std::env;
@@ -209,5 +233,160 @@ mod tests {
         let black = [0u8; 30];
         assert!(mean_bt709_luminance(&white) > LUMINANCE_THRESHOLD);
         assert!(mean_bt709_luminance(&black) < LUMINANCE_THRESHOLD);
+    }
+
+    #[test]
+    fn parses_colors_json_and_detects_darkmode() {
+        let dark_json = r##"{"background":"#583600","primary":"#FFC06F","on_surface":"#FFFFFF","surface_container_highest":"#845400"}"##;
+        let dark = M3Colors::from_json_str(dark_json).unwrap();
+        assert!(dark.darkmode);
+        assert_eq!(dark.m3primary.to_hex(), "#ffc06f");
+        assert_eq!(dark.m3surface_container_highest.to_hex(), "#845400");
+        assert_eq!(dark.syntax_highlighting_theme(), "Monokai");
+
+        let light_json = r##"{"background":"#f5f5f5","primary":"#6750a4"}"##;
+        let light = M3Colors::from_json_str(light_json).unwrap();
+        assert!(!light.darkmode);
+        assert_eq!(light.syntax_highlighting_theme(), "ayu Light");
+    }
+
+    #[test]
+    fn transparency_quadratic_matches_appearance_qml_and_clamps_light_mode() {
+        let x = wallpaper_vibrancy(0.0, 0.0);
+        assert!((auto_background_transparency_raw(x, true) - 0.22).abs() < 1e-6);
+        assert!((auto_background_transparency_raw(0.65, false) - (0.039873 - 0.12)).abs() < 1e-4);
+        assert!(auto_background_transparency_raw(0.65, false) < 0.0);
+        assert_eq!(auto_background_transparency(0.65, false), 0.0);
+
+        let mut cfg = hyprlithic_config::AppearanceConfig::default();
+        cfg.transparency.enable = true;
+        cfg.transparency.automatic = true;
+        assert_eq!(glass_content_transparency(true), 0.6);
+        assert_eq!(glass_content_transparency(false), 0.0);
+        // Automatic parity trap: resolves to 0.9 regardless of glass toggle.
+        assert_eq!(content_transparency(&cfg, true), 0.9);
+        assert_eq!(content_transparency(&cfg, false), 0.9);
+
+        cfg.transparency.automatic = false;
+        cfg.transparency.content_transparency = 0.4;
+        assert_eq!(content_transparency(&cfg, true), 0.6);
+        assert_eq!(content_transparency(&cfg, false), 0.4);
+    }
+
+    #[test]
+    fn smart_theme_bar_and_popup_text_contrast() {
+        let cfg = hyprlithic_config::AppearanceConfig::default();
+        let dark_m3 = M3Colors::default();
+        let tokens = AppearanceTokens::compute(&cfg, dark_m3.clone(), true, 0.4, true, false);
+        assert!(tokens.text.content_color_overridden);
+        assert_eq!(tokens.text.fg.to_hex(), "#111111");
+        assert!(tokens.col_layer0_hover.a > 0.0);
+
+        let light_m3 = M3Colors::from_json_str(r##"{"background":"#ffffff"}"##).unwrap();
+        let popup_tokens = resolve_bar_text_tokens(&cfg, &light_m3, true, true, true);
+        assert_eq!(popup_tokens.popup_fg.to_hex(), "#ffffff");
+        assert_eq!(popup_tokens.popup_fg_variant.to_hex(), "#d0d0d8");
+    }
+
+    #[test]
+    fn sizes_match_corner_style_6_split_hug() {
+        let s = AppearanceSizes::for_bar(6, true);
+        assert_eq!(s.bar_height, 44.0);
+        assert_eq!(s.bar_exclusive_zone, 44.0);
+        assert_eq!(s.bar_center_side_module_width, 360.0);
+        assert_eq!(AppearanceSizes::for_bar(1, false).bar_height, 50.0);
+        assert_eq!(AppearanceSizes::for_bar(2, false).bar_exclusive_zone, 34.0);
+    }
+
+    #[test]
+    fn fonts_and_translation_load_bundled_assets() {
+        let fonts = FontsLoader::discover();
+        assert_eq!(fonts.handwriting_families().len(), 8);
+        assert!(fonts.icon_material_path.is_some());
+
+        let tr = Translation::load("es");
+        assert_eq!(tr.language_code(), "es_ES");
+        assert_eq!(tr.tr("Password"), "Contraseña");
+        assert_eq!(tr.tr("MissingKey/*keep*/"), "MissingKey");
+    }
+
+    #[test]
+    fn xdg_icon_theme_policy_and_inherits_resolution() {
+        let mut cfg = hyprlithic_config::AppearanceIconsConfig::default();
+        cfg.theme = "Tela".into();
+        let breeze_status = IconStatus {
+            state: "active".into(),
+            active: "breeze-dark".into(),
+            base: "breeze-dark".into(),
+            mode: "dark".into(),
+            accent: "#ffc06f".into(),
+            capability: "full".into(),
+        };
+        let eff = select_effective_icon_theme(&cfg, true, Some(&breeze_status));
+        assert!(eff.prevented_breeze_override);
+        assert_eq!(eff.theme, "Tela");
+
+        let custom_status = IconStatus {
+            state: "active".into(),
+            active: "Tela-amber".into(),
+            base: "Tela".into(),
+            mode: "dark".into(),
+            accent: "#ffc06f".into(),
+            capability: "full".into(),
+        };
+        let eff2 = select_effective_icon_theme(&cfg, true, Some(&custom_status));
+        assert_eq!(eff2.theme, "Tela-amber");
+        assert!(eff2.dynamic_applied);
+
+        cfg.light_variant = "Papirus-Light".into();
+        cfg.follow_scheme = false;
+        assert_eq!(select_effective_icon_theme(&cfg, false, None).theme, "Papirus-Light");
+
+        let dir = env::temp_dir().join(format!("hyprlithic-icon-res-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let child_dir = dir.join("child");
+        let parent_dir = dir.join("parent");
+        fs::create_dir_all(child_dir.join("48x48/apps")).unwrap();
+        fs::create_dir_all(parent_dir.join("scalable/apps")).unwrap();
+        fs::write(child_dir.join("index.theme"), "[Icon Theme]
+Inherits=parent
+[48x48/apps]
+Size=48
+").unwrap();
+        fs::write(parent_dir.join("index.theme"), "[Icon Theme]
+Inherits=child
+[scalable/apps]
+Size=64
+Type=Scalable
+").unwrap();
+        fs::write(child_dir.join("48x48/apps/demo.png"), b"png").unwrap();
+        fs::write(parent_dir.join("scalable/apps/demo.svg"), b"<svg/>").unwrap();
+        let resolved = resolve_icon_path_in("demo", "child", 32, &[dir.clone()], &dir.join("pixmaps")).unwrap();
+        assert!(resolved.ends_with("parent/scalable/apps/demo.svg"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn theme_loader_hot_reloads_colors_json() {
+        let dir = env::temp_dir().join(format!("hyprlithic-theme-watch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let live = dir.join("colors.json");
+        let lock = dir.join("colors-lock.json");
+        atomic_write(&live, br##"{"background":"#101010","primary":"#aa0000"}"##, false).unwrap();
+        let mut loader = ThemeLoader::open(live.clone(), lock.clone());
+        assert_eq!(loader.active().m3primary.to_hex(), "#aa0000");
+
+        atomic_write(&live, br##"{"background":"#101010","primary":"#00ff00"}"##, false).unwrap();
+        assert!(loader.poll_reload(250));
+        assert_eq!(loader.active().m3primary.to_hex(), "#00ff00");
+
+        atomic_write(&lock, br##"{"background":"#f8f8f8","primary":"#0000ff"}"##, false).unwrap();
+        loader.use_lock_theme();
+        assert_eq!(loader.active().m3primary.to_hex(), "#0000ff");
+        assert!(!loader.active().darkmode);
+        loader.use_live_theme();
+        assert_eq!(loader.active().m3primary.to_hex(), "#00ff00");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

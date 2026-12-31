@@ -1,36 +1,31 @@
-#version 150
+#version 300 es
+precision highp float;
+precision highp int;
 
-struct buf
-{
-    mat4 qt_Matrix;
-    float qt_Opacity;
-    float progress;
-    vec2 aspectRatio;
-    vec2 origin;
-};
+uniform float uOpacity;
+uniform float uProgress;
+uniform vec2 uAspectRatio;
+uniform vec2 uOrigin;
+uniform highp sampler2D uToImage;
+uniform highp sampler2D uFromImage;
 
-uniform buf _19;
-
-uniform sampler2D toImage;
-uniform sampler2D fromImage;
-
-in vec2 qt_TexCoord0;
-out vec4 fragColor;
+in vec2 vTexCoord;
+layout(location = 0) out vec4 fragColor;
 
 void main()
 {
-    vec2 uv = qt_TexCoord0;
-    vec2 scaledUV = (uv - _19.origin) * _19.aspectRatio;
+    vec2 uv = vTexCoord;
+    vec2 scaledUV = (uv - uOrigin) * uAspectRatio;
     float _distance = length(scaledUV);
-    vec2 maxVec = max(_19.origin, vec2(1.0) - _19.origin) * _19.aspectRatio;
+    vec2 maxVec = max(uOrigin, vec2(1.0) - uOrigin) * uAspectRatio;
     float maxDistance = length(maxVec);
-    float threshold = _19.progress * maxDistance;
+    float threshold = uProgress * maxDistance;
     if (_distance < threshold)
     {
-        fragColor = texture(toImage, uv) * _19.qt_Opacity;
+        fragColor = texture(uToImage, uv) * uOpacity;
     }
     else
     {
-        fragColor = texture(fromImage, uv) * _19.qt_Opacity;
+        fragColor = texture(uFromImage, uv) * uOpacity;
     }
 }

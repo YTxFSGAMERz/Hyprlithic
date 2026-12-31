@@ -1,3 +1,17 @@
+pub mod backend;
+pub mod events;
+mod mini_json;
+pub mod shortcuts;
+
+pub use backend::{
+    CursorPos, FocusGrabController, HyprlandBackend, HyprsunsetState, LayerSurfaceInfo,
+    MonitorInfo, WindowInfo, WmBackend, WorkspaceInfo, XkbLayoutInfo, parse_active_window_json,
+    parse_clients_json, parse_cursor_pos_json, parse_devices_xkb_json, parse_layers_json,
+    parse_monitors_json, parse_workspace_obj_json, parse_workspaces_json, translate_hl_dsp,
+};
+pub use events::{HyprEvent, HyprEventStream, ScreencastKind, parse_event_line};
+pub use shortcuts::{ShortcutAction, ShortcutEvent, ShortcutStatus, Wave};
+
 use hyprlithic_ipc::json_escape;
 use std::env;
 use std::fs;
@@ -463,5 +477,190 @@ mod tests {
         let raw = r#"{"title":"Kitty — bash","at":[120,240]}"#;
         assert_eq!(extract_json_string(raw, "title").as_deref(), Some("Kitty — bash"));
         assert_eq!(extract_json_at(raw), Some((120, 240)));
+    }
+
+    #[test]
+    fn shortcuts_cover_all_49_spec_sys_entries_and_3_dead_qml_binds() {
+        assert_eq!(ShortcutAction::ALL.len(), 49);
+        let mut w1 = 0;
+        let mut w2 = 0;
+        let mut w3 = 0;
+        let mut dead = Vec::new();
+        for &act in ShortcutAction::ALL {
+            assert_eq!(ShortcutAction::parse(&act.as_global_name()), Some(act));
+            assert_eq!(ShortcutAction::parse(act.as_name()), Some(act));
+            match act.wave() {
+                Wave::Wave1 => w1 += 1,
+                Wave::Wave2 => w2 += 1,
+                Wave::Wave3 => w3 += 1,
+            }
+            if act.is_legacy_dead_qml_bind() {
+                dead.push(act);
+            }
+        }
+        assert_eq!((w1, w2, w3), (11, 17, 21));
+        assert_eq!(dead.len(), 3);
+        assert!(dead.contains(&ShortcutAction::CheatsheetToggle));
+        assert!(dead.contains(&ShortcutAction::ToggleLightDark));
+        assert!(dead.contains(&ShortcutAction::PanelFamilyCycle));
+        assert_eq!(ShortcutAction::parse("quickshell:nonexistent"), None);
+    }
+
+    #[test]
+    fn event_parser_handles_socket2_events_and_debounce_filter() {
+        assert_eq!(
+            parse_event_line("workspacev2>>4,work"),
+            Some(HyprEvent::WorkspaceV2 { id: 4, name: "work".into() })
+        );
+        assert_eq!(
+            parse_event_line("activewindow>>kitty,a,b>>c"),
+            Some(HyprEvent::ActiveWindow { class: "kitty".into(), title: "a,b>>c".into() })
+        );
+        assert_eq!(parse_event_line("fullscreen>>1"), Some(HyprEvent::Fullscreen(true)));
+        assert_eq!(
+            parse_event_line("urgent>>0xdeadbeef"),
+            Some(HyprEvent::Urgent { address: "0xdeadbeef".into() })
+        );
+        assert_eq!(
+            parse_event_line("activelayout>>at-translated-set-2-keyboard,English (US)"),
+            Some(HyprEvent::ActiveLayout {
+                keyboard: "at-translated-set-2-keyboard".into(),
+                layout: "English (US)".into()
+            })
+        );
+        assert_eq!(
+            parse_event_line("screencast>>1,1"),
+            Some(HyprEvent::Screencast { active: true, kind: ScreencastKind::Window })
+        );
+        assert_eq!(
+            parse_event_line("openlayer>>hyprlithic-bar"),
+            Some(HyprEvent::OpenLayer { namespace: "hyprlithic-bar".into() })
+        );
+        assert_eq!(
+            parse_event_line("focusgrab>>1"),
+            Some(HyprEvent::FocusGrab { active: true })
+        );
+        assert!(!parse_event_line("openlayer>>x").unwrap().should_debounce_refresh());
+        assert!(!parse_event_line("screencast>>1,0").unwrap().should_debounce_refresh());
+        assert!(parse_event_line("workspacev2>>2,2").unwrap().should_debounce_refresh());
+    }
+
+    #[test]
+    fn hl_dsp_translation_and_json_parsers_match_hyprland_057() {
+        assert_eq!(
+            translate_hl_dsp(r#"hl.dsp.global("quickshell:barToggle")"#),
+            "dispatch global quickshell:barToggle"
+        );
+        assert_eq!(translate_hl_dsp("hl.dsp.window.close()"), "dispatch closewindow active");
+        assert_eq!(translate_hl_dsp("hl.dsp.workspace(4)"), "dispatch workspace 4");
+
+        let mons = parse_monitors_json(
+            r#"[{"id":0,"name":"eDP-1","width":1920,"height":1080,"reserved":[0,44,0,0],"scale":1,"focused":true,"activeWorkspace":{"id":4,"name":"4"},"specialWorkspace":{"name":""}}]"#,
+        )
+        .unwrap();
+        assert_eq!(mons[0].reserved, [0, 44, 0, 0]);
+        assert_eq!(mons[0].active_workspace_id, 4);
+
+        let layers = parse_layers_json(
+            r#"{"eDP-1":{"levels":{"2":[{"address":"0x1","x":0,"y":0,"w":1920,"h":44,"alpha":1,"namespace":"hyprlithic-bar","pid":123}]}}}"#,
+        )
+        .unwrap();
+        assert_eq!(layers.len(), 1);
+        assert_eq!(layers[0].level, 2);
+        assert_eq!(layers[0].namespace, "hyprlithic-bar");
+
+        let kb = parse_devices_xkb_json(
+            r#"{"keyboards":[{"name":"main-kb","layout":"us,ru","active_layout_index":1,"active_keymap":"Russian","capsLock":true,"numLock":false,"main":true}]}"#,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(kb.layout_code, "RU");
+        assert!(kb.caps_lock);
+    }
+
+    #[test]
+    fn backend_talks_to_mock_socket1_sunset_and_socket2() {
+        use std::os::unix::net::UnixListener;
+        let dir = env::temp_dir().join(format!("hyprlithic-hypr-mock-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let sock1_path = dir.join(".socket.sock");
+        let sunset_path = dir.join(".hyprsunset.sock");
+        let sock2_path = dir.join(".socket2.sock");
+
+        let l1 = UnixListener::bind(&sock1_path).unwrap();
+        let lsun = UnixListener::bind(&sunset_path).unwrap();
+        let l2 = UnixListener::bind(&sock2_path).unwrap();
+
+        let t1 = thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut s, _) = l1.accept().unwrap();
+                let mut buf = [0u8; 256];
+                let n = s.read(&mut buf).unwrap();
+                let cmd = String::from_utf8_lossy(&buf[..n]).to_string();
+                let reply = if cmd == "j/activeworkspace" {
+                    r#"{"id":4,"name":"4","monitor":"eDP-1","monitorID":0,"windows":1,"hasfullscreen":false}"#
+                } else if cmd.starts_with("dispatch workspace 4") {
+                    "ok"
+                } else {
+                    "error: unknown"
+                };
+                s.write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        let tsun = thread::spawn(move || {
+            for expected in ["temperature", "gamma", "temperature 3500"] {
+                let (mut s, _) = lsun.accept().unwrap();
+                let mut buf = [0u8; 64];
+                let n = s.read(&mut buf).unwrap();
+                assert_eq!(&buf[..n], expected.as_bytes());
+                let reply = match expected {
+                    "temperature" => "6500",
+                    "gamma" => "100",
+                    _ => "ok",
+                };
+                s.write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        let t2 = thread::spawn(move || {
+            let (mut s, _) = l2.accept().unwrap();
+            s.write_all(b"workspacev2>>4,4
+fullscreen>>1
+").unwrap();
+        });
+
+        let backend = HyprlandBackend::with_sockets(sock1_path, Some(sunset_path));
+        assert_eq!(backend.compositor_name(), "hyprland");
+        assert_eq!(backend.active_workspace().unwrap().id, 4);
+        assert_eq!(backend.switch_workspace(4).unwrap(), "ok");
+        assert_eq!(
+            backend.get_hyprsunset_state().unwrap(),
+            HyprsunsetState { temperature: Some(6500), gamma: Some(100) }
+        );
+        assert_eq!(backend.set_hyprsunset_temperature(3500).unwrap(), "ok");
+
+        let mut evs = HyprEventStream::connect_path(&sock2_path).unwrap();
+        let mut received = Vec::new();
+        for _ in 0..20 {
+            received.extend(evs.drain_pending().unwrap());
+            if received.len() >= 2 { break; }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(received.len(), 2);
+        assert_eq!(received[0], HyprEvent::WorkspaceV2 { id: 4, name: "4".into() });
+        assert_eq!(received[1], HyprEvent::Fullscreen(true));
+
+        let mut fg = FocusGrabController::default();
+        fg.add_persistent("bar");
+        assert!(!fg.is_active());
+        fg.add_dismissable("popup");
+        assert!(fg.is_active());
+        assert_eq!(fg.dismiss(), vec!["popup"]);
+        assert!(!fg.is_active());
+
+        t1.join().unwrap();
+        tsun.join().unwrap();
+        t2.join().unwrap();
+        let _ = fs::remove_dir_all(&dir);
     }
 }

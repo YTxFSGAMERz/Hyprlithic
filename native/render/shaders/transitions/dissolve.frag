@@ -2,20 +2,14 @@
 precision highp float;
 precision highp int;
 
-struct buf
-{
-    mat4 qt_Matrix;
-    float qt_Opacity;
-    float progress;
-    float time;
-};
+uniform float uOpacity;
+uniform float uProgress;
+uniform float uTime;
 
-uniform buf _126;
+uniform highp sampler2D uFromImage;
+uniform highp sampler2D uToImage;
 
-uniform highp sampler2D source1;
-uniform highp sampler2D source2;
-
-in vec2 qt_TexCoord0;
+in vec2 vTexCoord;
 layout(location = 0) out vec4 fragColor;
 
 float rand(vec2 co)
@@ -41,20 +35,20 @@ float _noise(vec2 uv)
 
 void main()
 {
-    vec2 uv = qt_TexCoord0;
+    vec2 uv = vTexCoord;
     vec2 param = uv * 6.0;
     vec2 param_1 = uv * 15.0;
     float n = (_noise(param) * 0.699999988079071044921875) + (_noise(param_1) * 0.300000011920928955078125);
-    float reveal = step(n, _126.progress);
-    float dist = abs(n - _126.progress);
+    float reveal = step(n, uProgress);
+    float dist = abs(n - uProgress);
     float edgeGlow = 1.0 - smoothstep(0.0, 0.0500000007450580596923828125, dist);
-    vec4 colorOld = texture(source1, uv);
-    vec4 colorNew = texture(source2, uv);
+    vec4 colorOld = texture(uFromImage, uv);
+    vec4 colorNew = texture(uToImage, uv);
     vec4 result = mix(colorOld, colorNew, vec4(reveal));
     vec4 _172 = result;
     vec3 _174 = _172.xyz + ((vec3(1.0, 0.819999992847442626953125, 0.449999988079071044921875) * edgeGlow) * 1.2999999523162841796875);
     result.x = _174.x;
     result.y = _174.y;
     result.z = _174.z;
-    fragColor = result * _126.qt_Opacity;
+    fragColor = result * uOpacity;
 }

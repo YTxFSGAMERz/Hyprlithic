@@ -1,32 +1,27 @@
-#version 150
+#version 300 es
+precision highp float;
+precision highp int;
 
-struct buf
-{
-    mat4 qt_Matrix;
-    float qt_Opacity;
-    float progress;
-};
+uniform float uOpacity;
+uniform float uProgress;
+uniform highp sampler2D uToImage;
+uniform highp sampler2D uFromImage;
 
-uniform buf _27;
-
-uniform sampler2D toImage;
-uniform sampler2D fromImage;
-
-in vec2 qt_TexCoord0;
-out vec4 fragColor;
+in vec2 vTexCoord;
+layout(location = 0) out vec4 fragColor;
 
 void main()
 {
-    vec2 uv = qt_TexCoord0;
+    vec2 uv = vTexCoord;
     vec2 center = vec2(0.5);
     float _distance = length(uv - center);
-    float threshold = _27.progress;
+    float threshold = uProgress;
     if (_distance < threshold)
     {
-        fragColor = texture(toImage, uv) * _27.qt_Opacity;
+        fragColor = texture(uToImage, uv) * uOpacity;
     }
     else
     {
-        fragColor = texture(fromImage, uv) * _27.qt_Opacity;
+        fragColor = texture(uFromImage, uv) * uOpacity;
     }
 }
