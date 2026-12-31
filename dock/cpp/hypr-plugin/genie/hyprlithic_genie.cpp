@@ -23,6 +23,7 @@
 #include <src/helpers/Color.hpp>
 #include <src/helpers/time/Time.hpp>
 #include <src/output/Monitor.hpp>
+#include <src/plugins/HookSystem.hpp>
 #include <src/plugins/PluginAPI.hpp>
 #include <src/render/OpenGL.hpp>
 #include <src/render/Renderer.hpp>
@@ -648,7 +649,9 @@ genie::Rect cbox_to_rect(const CBox& b) noexcept {
     return {b.x, b.y, b.width, b.height};
 }
 
-GenieGlPipeline g_pipeline;
+GenieGlPipeline       g_pipeline;
+Render::IHyprRenderer* g_renderer        = nullptr;
+CFunctionHook*         g_renderLayerHook = nullptr;
 
 class CGenieTransformer final : public Render::IWindowTransformer {
   public:
@@ -712,7 +715,7 @@ class CGenieTransformer final : public Render::IWindowTransformer {
 
     Render::SWindowTransformBuffer transform(Render::CRenderContext& ctx, const Render::SWindowTransformBuffer& in,
                                              const Render::SWindowTransformContext& context) override {
-        if (!m_active || !in.success || !in.framebuffer || !g_pHyprRenderer) {
+        if (!m_active || !in.success || !in.framebuffer || !g_renderer) {
             return in;
         }
 
@@ -765,7 +768,7 @@ class CGenieTransformer final : public Render::IWindowTransformer {
         const float  alpha  = static_cast<float>(1.0 - genie::smootherstep((t_norm - 0.85) / 0.15));
 
         {
-            const auto fb_scope = g_pHyprRenderer->bindTempFB(ctx, m_out_fb);
+            const auto fb_scope = g_renderer->bindTempFB(ctx, m_out_fb);
             GlStateGuard state;
 
             glViewport(0, 0, out_w, out_h);
@@ -814,7 +817,7 @@ class CGenieTransformer final : public Render::IWindowTransformer {
     }
 
     void damage_and_schedule() const {
-        if (!g_pHyprRenderer) {
+        if (!g_renderer) {
             return;
         }
         const auto win = m_window.lock();
@@ -833,7 +836,7 @@ class CGenieTransformer final : public Render::IWindowTransformer {
             u.w / scale + kExtentsPadPx * 2.0,
             u.h / scale + kExtentsPadPx * 2.0,
         };
-        g_pHyprRenderer->damageBox(logical_dmg, false);
+        g_renderer->damageBox(logical_dmg, false);
         mon->scheduleFrame(Aquamarine::IOutput::AQ_SCHEDULE_CLIENT_UNKNOWN);
     }
 
@@ -882,7 +885,11 @@ struct PluginState {
 
     void teardown() noexcept {
         active = false;
-        // 1. Disconnect all event listeners first so no callbacks re-enter.
+        // 1. Remove function hook and disconnect all event listeners first so no callbacks re-enter.
+        if (g_renderLayerHook && handle) {
+            HyprlandAPI::removeFunctionHook(handle, g_renderLayerHook);
+            g_renderLayerHook = nullptr;
+        }
         listeners.clear();
         // 2. Cancel and destroy every attached CGenieTransformer before dlclose.
         for (const auto& ref : tracked_windows) {
@@ -893,6 +900,8 @@ struct PluginState {
         tracked_windows.clear();
         // 3. Release GL pipeline objects if context is current.
         g_pipeline.destroy();
+        g_renderer = nullptr;
+        handle     = nullptr;
     }
 };
 
@@ -986,6 +995,32 @@ void on_render_pre(const PHLMONITOR& mon) {
     });
 }
 
+using RenderLayerFn = void (*)(Render::IHyprRenderer*,
+                               Render::CRenderContext&,
+                               PHLLS,
+                               PHLMONITOR,
+                               const Time::steady_tp&,
+                               bool,
+                               bool,
+                               bool);
+
+void hkRenderLayer(Render::IHyprRenderer* thisptr,
+                   Render::CRenderContext& ctx,
+                   PHLLS layer,
+                   PHLMONITOR monitor,
+                   const Time::steady_tp& time,
+                   bool popups,
+                   bool lockscreen,
+                   bool workspaceScene) {
+    if (thisptr) {
+        g_renderer = thisptr;
+    }
+    if (g_renderLayerHook && g_renderLayerHook->m_original) {
+        reinterpret_cast<RenderLayerFn>(g_renderLayerHook->m_original)(
+            thisptr, ctx, layer, monitor, time, popups, lockscreen, workspaceScene);
+    }
+}
+
 // Anchor the inline header symbol so GCC -O3 keeps `__hyprland_api_get_client_hash` exported in `.dynsym`.
 [[gnu::used]] const char* (*volatile g_client_hash_export)() = &__hyprland_api_get_client_hash;
 
@@ -1015,6 +1050,51 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         return {
             "hyprlithic-genie",
             "Two-phase S-curve genie minimize/restore transformer (paused: Hyprland ABI mismatch)",
+            "Hyprlithic",
+            "0.1.0",
+        };
+    }
+
+    const auto matches = HyprlandAPI::findFunctionsByName(handle, "renderLayer");
+    void*      render_layer_addr = nullptr;
+    for (const auto& m : matches) {
+        if (m.address != nullptr && m.demangled.contains("IHyprRenderer::renderLayer(")) {
+            render_layer_addr = m.address;
+            break;
+        }
+    }
+
+    if (!render_layer_addr) {
+        HyprlandAPI::addNotification(
+            handle,
+            "[hyprlithic-genie] Failed to locate Render::IHyprRenderer::renderLayer; plugin paused safely.",
+            CHyprColor{1.0F, 0.45F, 0.35F, 1.0F},
+            6000.0F);
+        return {
+            "hyprlithic-genie",
+            "Two-phase S-curve genie minimize/restore transformer (paused: symbol not found)",
+            "Hyprlithic",
+            "0.1.0",
+        };
+    }
+
+    g_renderLayerHook = HyprlandAPI::createFunctionHook(
+        handle,
+        render_layer_addr,
+        reinterpret_cast<void*>(&hkRenderLayer));
+    if (!g_renderLayerHook || !g_renderLayerHook->hook()) {
+        if (g_renderLayerHook) {
+            HyprlandAPI::removeFunctionHook(handle, g_renderLayerHook);
+            g_renderLayerHook = nullptr;
+        }
+        HyprlandAPI::addNotification(
+            handle,
+            "[hyprlithic-genie] Failed to install renderLayer hook; plugin paused safely.",
+            CHyprColor{1.0F, 0.45F, 0.35F, 1.0F},
+            6000.0F);
+        return {
+            "hyprlithic-genie",
+            "Two-phase S-curve genie minimize/restore transformer (paused: hook failed)",
             "Hyprlithic",
             "0.1.0",
         };

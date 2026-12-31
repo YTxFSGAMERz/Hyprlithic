@@ -53,6 +53,7 @@ if(GENIE_BUILD_PLUGIN)
     set_target_properties(hyprlithic-genie PROPERTIES
         PREFIX ""
         OUTPUT_NAME "hyprlithic-genie"
+        CXX_VISIBILITY_PRESET hidden
     )
     target_include_directories(hyprlithic-genie
         PRIVATE
