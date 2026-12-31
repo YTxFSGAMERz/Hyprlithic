@@ -17,6 +17,8 @@ inline constexpr int32_t kDefaultRefractionMarginPx = 20;
 inline constexpr std::size_t kDefaultMaxVramBytes = 1024U * 1024U;
 /// Default clear-glass dimming floor so foreground white glyphs remain legible.
 inline constexpr float kDefaultClearDimFloor = 0.35F;
+/// Default screen rounding / Split Hug tab fillet radius (matches spec-bar.md).
+inline constexpr float kDefaultScreenRoundingPx = 23.0F;
 
 struct RectI {
     int32_t x = 0;
@@ -50,11 +52,39 @@ enum class GlassMaterial : uint8_t {
     Tinted = 2,
 };
 
+enum class OpticsModel : uint8_t {
+    /// Exact macOS 26 Tahoe Liquid Glass shader (dock/shaders/optics.glsl) for hyprlithic-dock*.
+    TahoeDock = 0,
+    /// spec-bar.md liquidLens.frag Snell IOR 1.5 dome + Dual Kawase mip blur + opposing rims.
+    LiquidLens = 1,
+};
+
+enum class GlassPreset : uint8_t {
+    Dock = 0,
+    ShellBar = 1,
+    ShellPopup = 2,
+    ShellSidebar = 3,
+    ShellOverview = 4,
+    ShellOsd = 5,
+    ShellSession = 6,
+    ShellLock = 7,
+    ShellOverlay = 8,
+    ShellRegion = 9,
+    ShellOsk = 10,
+    ShellBgWidget = 11,
+};
+
 [[nodiscard]] GlassMaterial material_from_string(std::string_view name) noexcept;
 [[nodiscard]] const char* material_to_string(GlassMaterial mat) noexcept;
 
+[[nodiscard]] GlassPreset preset_from_namespace(std::string_view ns) noexcept;
+[[nodiscard]] const char* preset_to_string(GlassPreset preset) noexcept;
+[[nodiscard]] std::string_view namespace_for_preset(GlassPreset preset) noexcept;
+
 struct GlassConfig {
     GlassMaterial material = GlassMaterial::Clear;
+    GlassPreset preset = GlassPreset::Dock;
+    OpticsModel optics_model = OpticsModel::TahoeDock;
 
     // Refractive indices (crown glass with subtle visible rim-only Cauchy spread)
     float ior_air = 1.00F;
@@ -85,7 +115,7 @@ struct GlassConfig {
     float dark_luma_b = 0.04F;
     float dark_luma_c = 0.14F;
 
-    // Opposing +45 / -135 vibrantColorMatrix specular rim highlights
+    // Opposing +45 / -135 vibrantColorMatrix specular rim highlights (TahoeDock)
     float highlight_angle_pos_deg = 45.0F;
     float highlight_angle_neg_deg = -135.0F;
     float highlight_intensity = 0.68F;
@@ -95,11 +125,65 @@ struct GlassConfig {
     std::array<float, 3> tint_rgb{0.92F, 0.95F, 1.0F};
     float tint_strength = 0.18F;
 
+    // LiquidLens parameters matching spec-bar.md (background.widgets.glass.*)
+    float liquid_rim_width = 18.0F;
+    float liquid_pull = 32.0F;
+    float liquid_split = 0.08F;
+    float liquid_haze = 2.0F;
+    float liquid_vividness = 1.35F;
+    float liquid_sheen = 0.78F;
+    std::array<float, 3> wash_rgb{0.08F, 0.075F, 0.08F};
+    float wash_alpha = 0.04F;
+    float light_dir_x = -0.6F;
+    float light_dir_y = -0.8F;
+
     [[nodiscard]] uint64_t config_hash() const noexcept;
 };
 
-/// Exact namespace filter matching ^(hyprlithic-dock|hyprlithic-dock-popup)$.
+/// Exact namespace classifiers for dock vs. native shell glass layers.
+[[nodiscard]] bool is_dock_namespace(std::string_view ns) noexcept;
+[[nodiscard]] bool is_shell_namespace(std::string_view ns) noexcept;
+/// Exact namespace filter matching dock, dock-popup, and all 11 native shell glass namespaces.
 [[nodiscard]] bool is_target_namespace(std::string_view ns) noexcept;
+
+/// Returns the canonical optical preset for a layer namespace (dock preset untouched).
+[[nodiscard]] GlassConfig preset_for_namespace(std::string_view ns, bool dark_mode = true) noexcept;
+
+/// Per-cluster concave tab geometry mirroring liquidLens.frag (flares/hangs/edge/radii).
+struct TabFillets {
+    float flare_left = 0.0F;
+    float flare_right = 0.0F;
+    float hang_left = 0.0F;
+    float hang_right = 0.0F;
+    uint8_t edge = 0; // 0=top, 1=bottom, 2=left, 3=right
+    std::array<float, 4> radii{0.0F, 0.0F, 0.0F, 0.0F}; // tl, tr, br, bl
+
+    [[nodiscard]] bool has_concaves() const noexcept {
+        return flare_left > 0.0F || flare_right > 0.0F || hang_left > 0.0F || hang_right > 0.0F;
+    }
+
+    [[nodiscard]] constexpr bool operator==(const TabFillets&) const noexcept = default;
+};
+
+struct RegionCluster {
+    RectI bbox{};
+    std::vector<RectI> rects;
+    TabFillets tab{};
+    uint64_t mask_hash = 0;
+};
+
+/// Deterministic order-independent hash of a cluster's clipped sub-rectangles.
+[[nodiscard]] uint64_t hash_region_rects(const std::vector<RectI>& rects) noexcept;
+
+/// Clusters touching/overlapping blur-region rectangles into disjoint regions without
+/// ever merging across transparent gaps (e.g. Split Hug bar tabs), and detects concave
+/// flares/hangs tab geometry for hyprlithic-bar.
+[[nodiscard]] std::vector<RegionCluster> decompose_blur_region(
+    const std::vector<RectI>& raw_rects,
+    const RectI& clip_bounds,
+    GlassPreset preset,
+    float screen_rounding_px = kDefaultScreenRoundingPx,
+    uint8_t preferred_edge = 0);
 
 // Pure CPU optical math mirroring dock/shaders/optics.glsl for deterministic testing.
 [[nodiscard]] float smootherstep(float x) noexcept;
@@ -110,6 +194,13 @@ struct GlassConfig {
 [[nodiscard]] float snell_displacement(float height, float slope, float thickness,
                                        float bezel_width, float ior) noexcept;
 [[nodiscard]] float eval_dark_backdrop_luma_curve(float luma, const GlassConfig& cfg) noexcept;
+
+// Pure CPU optical math mirroring spec-bar.md liquidLens.frag for deterministic testing.
+[[nodiscard]] float liquid_dome_slope(float u) noexcept;
+[[nodiscard]] float liquid_bend_ray_magnitude(float slope, float ior, float travel) noexcept;
+[[nodiscard]] float liquid_adaptive_wash_alpha(float bg_luma, bool dark_mode,
+                                               float base_wash_alpha,
+                                               const GlassConfig& cfg) noexcept;
 
 /// Damage-gated cache decision preventing unnecessary GPU blur resampling.
 class DamageGate {
@@ -152,7 +243,7 @@ class DamageGate {
     bool valid_ = false;
 };
 
-/// Tightly-clipped Dual Kawase pyramid dimensions derived strictly from (dock_bbox + margin).
+/// Tightly-clipped Dual Kawase pyramid dimensions derived strictly from (glass_bbox + margin).
 struct DualKawasePlan {
     struct Level {
         int32_t width = 0;
@@ -191,6 +282,7 @@ struct DualKawasePlan {
 [[nodiscard]] std::string build_copy_fragment_shader(bool desktop_gl = false);
 [[nodiscard]] std::string build_kawase_downsample_shader(bool desktop_gl = false);
 [[nodiscard]] std::string build_kawase_upsample_shader(bool desktop_gl = false);
+[[nodiscard]] std::string build_liquid_lens_fragment_shader(bool desktop_gl = false);
 [[nodiscard]] std::string build_glass_fragment_shader(const GlassConfig& cfg = {},
                                                       bool desktop_gl = false);
 

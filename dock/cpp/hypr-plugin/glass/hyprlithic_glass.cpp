@@ -23,6 +23,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <numbers>
 #include <string>
@@ -34,9 +35,30 @@ namespace {
 using hyprlithic::glass::DamageGate;
 using hyprlithic::glass::DualKawasePlan;
 using hyprlithic::glass::GlassConfig;
+using hyprlithic::glass::GlassPreset;
+using hyprlithic::glass::OpticsModel;
 using hyprlithic::glass::RectI;
+using hyprlithic::glass::RegionCluster;
+using hyprlithic::glass::kDefaultMaxVramBytes;
+using hyprlithic::glass::kDefaultScreenRoundingPx;
 
 inline constexpr float kDegToRad = std::numbers::pi_v<float> / 180.0F;
+inline constexpr std::size_t kBytesPerPixelRgba8 = 4U;
+
+struct SurfaceRegionKey {
+    uint64_t surface_id = 0;
+    uint32_t region_index = 0;
+
+    bool operator==(const SurfaceRegionKey&) const noexcept = default;
+};
+
+struct SurfaceRegionKeyHash {
+    std::size_t operator()(const SurfaceRegionKey& k) const noexcept {
+        std::size_t h = std::hash<uint64_t>{}(k.surface_id);
+        h ^= std::hash<uint32_t>{}(k.region_index) + 0x9e3779b97f4a7c15ULL + (h << 6U) + (h >> 2U);
+        return h;
+    }
+};
 
 struct GLRenderTarget {
     GLuint fbo = 0;
@@ -44,13 +66,29 @@ struct GLRenderTarget {
     int32_t width = 0;
     int32_t height = 0;
 
-    void destroy() noexcept {
+    [[nodiscard]] std::size_t bytes() const noexcept {
+        if (fbo == 0 || tex == 0 || width <= 0 || height <= 0) {
+            return 0;
+        }
+        return static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * kBytesPerPixelRgba8;
+    }
+
+    void destroy(std::vector<GLuint>* deferred_fbos = nullptr,
+                 std::vector<GLuint>* deferred_texs = nullptr) noexcept {
         if (fbo != 0) {
-            glDeleteFramebuffers(1, &fbo);
+            if (deferred_fbos) {
+                deferred_fbos->push_back(fbo);
+            } else {
+                glDeleteFramebuffers(1, &fbo);
+            }
             fbo = 0;
         }
         if (tex != 0) {
-            glDeleteTextures(1, &tex);
+            if (deferred_texs) {
+                deferred_texs->push_back(tex);
+            } else {
+                glDeleteTextures(1, &tex);
+            }
             tex = 0;
         }
         width = 0;
@@ -163,7 +201,7 @@ struct UpsampleUniforms {
     GLint radius = -1;
 };
 
-struct GlassUniforms {
+struct DockGlassUniforms {
     GLint quad_rect = -1;
     GLint fb_size = -1;
     GLint blur_tex = -1;
@@ -178,15 +216,41 @@ struct GlassUniforms {
     GLint tint_params = -1;
 };
 
-struct MonitorGlassCache {
+struct LiquidLensUniforms {
+    GLint quad_rect = -1;
+    GLint fb_size = -1;
+    GLint blur_tex = -1;
+    GLint source_tex = -1;
+    GLint env_tex = -1;
+    GLint glass_rect = -1;
+    GLint capture_rect = -1;
+    GLint radii = -1;
+    GLint wash = -1;
+    GLint lens_params = -1;
+    GLint finish_params = -1;
+    GLint flares_hangs = -1;
+    GLint dark_luma_curve = -1;
+    GLint light_dir = -1;
+};
+
+struct RegionCache {
     DamageGate gate{};
     GLRenderTarget full_res_source{};
     std::vector<GLRenderTarget> levels;
 
-    void release_targets() noexcept {
-        full_res_source.destroy();
+    [[nodiscard]] std::size_t allocated_bytes() const noexcept {
+        std::size_t total = full_res_source.bytes();
+        for (const auto& lvl : levels) {
+            total += lvl.bytes();
+        }
+        return total;
+    }
+
+    void release_targets(std::vector<GLuint>* deferred_fbos = nullptr,
+                         std::vector<GLuint>* deferred_texs = nullptr) noexcept {
+        full_res_source.destroy(deferred_fbos, deferred_texs);
         for (auto& lvl : levels) {
-            lvl.destroy();
+            lvl.destroy(deferred_fbos, deferred_texs);
         }
         levels.clear();
         gate.invalidate();
@@ -222,6 +286,70 @@ struct MonitorGlassCache {
     }
 };
 
+struct MonitorGlassCache {
+    std::unordered_map<SurfaceRegionKey, RegionCache, SurfaceRegionKeyHash> regions;
+
+    [[nodiscard]] std::size_t total_allocated_bytes() const noexcept {
+        std::size_t total = 0;
+        for (const auto& [_, region] : regions) {
+            total += region.allocated_bytes();
+        }
+        return total;
+    }
+
+    // Frees optional 1:1 full_res_source copies from other regions (largest first)
+    // while keeping their Dual Kawase pyramids intact so aggregate VRAM stays <= 1 MiB.
+    void evict_optional_full_res(const SurfaceRegionKey& exclude) noexcept {
+        std::vector<std::pair<std::size_t, RegionCache*>> candidates;
+        for (auto& [key, region] : regions) {
+            if (!(key == exclude) && region.full_res_source.bytes() > 0U) {
+                candidates.emplace_back(region.full_res_source.bytes(), &region);
+            }
+        }
+        std::sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
+            return a.first > b.first;
+        });
+        for (auto& [_, region] : candidates) {
+            region->full_res_source.destroy();
+        }
+    }
+
+    void release_all(std::vector<GLuint>* deferred_fbos = nullptr,
+                     std::vector<GLuint>* deferred_texs = nullptr) noexcept {
+        for (auto& [_, region] : regions) {
+            region.release_targets(deferred_fbos, deferred_texs);
+        }
+        regions.clear();
+    }
+
+    void release_surface(uint64_t surface_id,
+                         std::vector<GLuint>* deferred_fbos = nullptr,
+                         std::vector<GLuint>* deferred_texs = nullptr) noexcept {
+        for (auto it = regions.begin(); it != regions.end();) {
+            if (it->first.surface_id == surface_id) {
+                it->second.release_targets(deferred_fbos, deferred_texs);
+                it = regions.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+
+    void trim_surface_regions(uint64_t surface_id,
+                              uint32_t max_region_count,
+                              std::vector<GLuint>* deferred_fbos = nullptr,
+                              std::vector<GLuint>* deferred_texs = nullptr) noexcept {
+        for (auto it = regions.begin(); it != regions.end();) {
+            if (it->first.surface_id == surface_id && it->first.region_index >= max_region_count) {
+                it->second.release_targets(deferred_fbos, deferred_texs);
+                it = regions.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+};
+
 struct SavedGLState {
     GLint program = 0;
     GLint vao = 0;
@@ -229,6 +357,7 @@ struct SavedGLState {
     GLint active_texture = GL_TEXTURE0;
     GLint tex0 = 0;
     GLint tex1 = 0;
+    GLint tex2 = 0;
     GLint scissor_box[4]{0, 0, 0, 0};
     GLboolean scissor_enabled = GL_FALSE;
     GLboolean blend_enabled = GL_FALSE;
@@ -247,6 +376,8 @@ struct SavedGLState {
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex0);
         glActiveTexture(GL_TEXTURE1);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex1);
+        glActiveTexture(GL_TEXTURE2);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex2);
         glActiveTexture(static_cast<GLenum>(active_texture));
         glGetIntegerv(GL_SCISSOR_BOX, scissor_box);
         scissor_enabled = glIsEnabled(GL_SCISSOR_TEST);
@@ -275,6 +406,8 @@ struct SavedGLState {
         } else {
             glDisable(GL_SCISSOR_TEST);
         }
+        glActiveTexture(GL_TEXTURE2);
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(tex2));
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(tex1));
         glActiveTexture(GL_TEXTURE0);
@@ -288,8 +421,6 @@ struct SavedGLState {
 
 class GlassPipeline {
   public:
-    GlassConfig config{};
-
     bool ensure_gl_resources() noexcept {
         if (initialized_) {
             return true;
@@ -303,12 +434,14 @@ class GlassPipeline {
         const std::string copy_fs = hyprlithic::glass::build_copy_fragment_shader(false);
         const std::string down_fs = hyprlithic::glass::build_kawase_downsample_shader(false);
         const std::string up_fs = hyprlithic::glass::build_kawase_upsample_shader(false);
-        const std::string glass_fs = hyprlithic::glass::build_glass_fragment_shader(config, false);
+        const std::string dock_fs = hyprlithic::glass::build_glass_fragment_shader(GlassConfig{}, false);
+        const std::string liquid_fs = hyprlithic::glass::build_liquid_lens_fragment_shader(false);
 
         if (!copy_prog_.compile(full_vs, copy_fs) ||
             !down_prog_.compile(full_vs, down_fs) ||
             !up_prog_.compile(full_vs, up_fs) ||
-            !glass_prog_.compile(quad_vs, glass_fs)) {
+            !dock_glass_prog_.compile(quad_vs, dock_fs) ||
+            !liquid_glass_prog_.compile(quad_vs, liquid_fs)) {
             destroy_gl_resources();
             failed_ = true;
             return false;
@@ -327,36 +460,88 @@ class GlassPipeline {
         up_u_.halfpixel = glGetUniformLocation(up_prog_.program, "u_halfpixel");
         up_u_.radius = glGetUniformLocation(up_prog_.program, "u_radius");
 
-        glass_u_.quad_rect = glGetUniformLocation(glass_prog_.program, "u_quad_rect");
-        glass_u_.fb_size = glGetUniformLocation(glass_prog_.program, "u_fb_size");
-        glass_u_.blur_tex = glGetUniformLocation(glass_prog_.program, "u_blur_tex");
-        glass_u_.source_tex = glGetUniformLocation(glass_prog_.program, "u_source_tex");
-        glass_u_.glass_rect = glGetUniformLocation(glass_prog_.program, "u_glass_rect");
-        glass_u_.capture_rect = glGetUniformLocation(glass_prog_.program, "u_capture_rect");
-        glass_u_.shape_params = glGetUniformLocation(glass_prog_.program, "u_shape_params");
-        glass_u_.ior_params = glGetUniformLocation(glass_prog_.program, "u_ior_params");
-        glass_u_.style_params = glGetUniformLocation(glass_prog_.program, "u_style_params");
-        glass_u_.dark_luma_curve = glGetUniformLocation(glass_prog_.program, "u_dark_luma_curve");
-        glass_u_.highlight_params = glGetUniformLocation(glass_prog_.program, "u_highlight_params");
-        glass_u_.tint_params = glGetUniformLocation(glass_prog_.program, "u_tint_params");
+        dock_u_.quad_rect = glGetUniformLocation(dock_glass_prog_.program, "u_quad_rect");
+        dock_u_.fb_size = glGetUniformLocation(dock_glass_prog_.program, "u_fb_size");
+        dock_u_.blur_tex = glGetUniformLocation(dock_glass_prog_.program, "u_blur_tex");
+        dock_u_.source_tex = glGetUniformLocation(dock_glass_prog_.program, "u_source_tex");
+        dock_u_.glass_rect = glGetUniformLocation(dock_glass_prog_.program, "u_glass_rect");
+        dock_u_.capture_rect = glGetUniformLocation(dock_glass_prog_.program, "u_capture_rect");
+        dock_u_.shape_params = glGetUniformLocation(dock_glass_prog_.program, "u_shape_params");
+        dock_u_.ior_params = glGetUniformLocation(dock_glass_prog_.program, "u_ior_params");
+        dock_u_.style_params = glGetUniformLocation(dock_glass_prog_.program, "u_style_params");
+        dock_u_.dark_luma_curve = glGetUniformLocation(dock_glass_prog_.program, "u_dark_luma_curve");
+        dock_u_.highlight_params = glGetUniformLocation(dock_glass_prog_.program, "u_highlight_params");
+        dock_u_.tint_params = glGetUniformLocation(dock_glass_prog_.program, "u_tint_params");
+
+        liquid_u_.quad_rect = glGetUniformLocation(liquid_glass_prog_.program, "u_quad_rect");
+        liquid_u_.fb_size = glGetUniformLocation(liquid_glass_prog_.program, "u_fb_size");
+        liquid_u_.blur_tex = glGetUniformLocation(liquid_glass_prog_.program, "u_blur_tex");
+        liquid_u_.source_tex = glGetUniformLocation(liquid_glass_prog_.program, "u_source_tex");
+        liquid_u_.env_tex = glGetUniformLocation(liquid_glass_prog_.program, "u_env_tex");
+        liquid_u_.glass_rect = glGetUniformLocation(liquid_glass_prog_.program, "u_glass_rect");
+        liquid_u_.capture_rect = glGetUniformLocation(liquid_glass_prog_.program, "u_capture_rect");
+        liquid_u_.radii = glGetUniformLocation(liquid_glass_prog_.program, "u_radii");
+        liquid_u_.wash = glGetUniformLocation(liquid_glass_prog_.program, "u_wash");
+        liquid_u_.lens_params = glGetUniformLocation(liquid_glass_prog_.program, "u_lens_params");
+        liquid_u_.finish_params = glGetUniformLocation(liquid_glass_prog_.program, "u_finish_params");
+        liquid_u_.flares_hangs = glGetUniformLocation(liquid_glass_prog_.program, "u_flares_hangs");
+        liquid_u_.dark_luma_curve = glGetUniformLocation(liquid_glass_prog_.program, "u_dark_luma_curve");
+        liquid_u_.light_dir = glGetUniformLocation(liquid_glass_prog_.program, "u_light_dir");
 
         glGenVertexArrays(1, &empty_vao_);
         initialized_ = true;
         return true;
     }
 
-    void release_monitor(MONITORID id) noexcept {
-        if (auto it = caches_.find(id); it != caches_.end()) {
-            it->second.release_targets();
-            caches_.erase(it);
+    void flush_deferred_deletes() noexcept {
+        if (!deferred_fbos_.empty()) {
+            glDeleteFramebuffers(static_cast<GLsizei>(deferred_fbos_.size()), deferred_fbos_.data());
+            deferred_fbos_.clear();
+        }
+        if (!deferred_texs_.empty()) {
+            glDeleteTextures(static_cast<GLsizei>(deferred_texs_.size()), deferred_texs_.data());
+            deferred_texs_.clear();
         }
     }
 
+    void release_monitor(MONITORID id) noexcept {
+        auto it = caches_.find(id);
+        if (it == caches_.end()) {
+            return;
+        }
+        const bool has_ctx = (eglGetCurrentContext() != EGL_NO_CONTEXT);
+        it->second.release_all(has_ctx ? nullptr : &deferred_fbos_,
+                               has_ctx ? nullptr : &deferred_texs_);
+        caches_.erase(it);
+    }
+
+    void release_surface(uint64_t surface_id) noexcept {
+        const bool has_ctx = (eglGetCurrentContext() != EGL_NO_CONTEXT);
+        for (auto& [_, mon_cache] : caches_) {
+            mon_cache.release_surface(surface_id,
+                                      has_ctx ? nullptr : &deferred_fbos_,
+                                      has_ctx ? nullptr : &deferred_texs_);
+        }
+    }
+
+    void trim_surface_regions(MONITORID id, uint64_t surface_id, uint32_t max_region_count) noexcept {
+        auto it = caches_.find(id);
+        if (it == caches_.end()) {
+            return;
+        }
+        const bool has_ctx = (eglGetCurrentContext() != EGL_NO_CONTEXT);
+        it->second.trim_surface_regions(surface_id,
+                                        max_region_count,
+                                        has_ctx ? nullptr : &deferred_fbos_,
+                                        has_ctx ? nullptr : &deferred_texs_);
+    }
+
     void destroy_gl_resources() noexcept {
-        for (auto& [_, cache] : caches_) {
-            cache.release_targets();
+        for (auto& [_, mon_cache] : caches_) {
+            mon_cache.release_all();
         }
         caches_.clear();
+        flush_deferred_deletes();
         if (empty_vao_ != 0) {
             glDeleteVertexArrays(1, &empty_vao_);
             empty_vao_ = 0;
@@ -364,14 +549,17 @@ class GlassPipeline {
         copy_prog_.destroy();
         down_prog_.destroy();
         up_prog_.destroy();
-        glass_prog_.destroy();
+        dock_glass_prog_.destroy();
+        liquid_glass_prog_.destroy();
         initialized_ = false;
     }
 
     void render(Render::IHyprRenderer* renderer,
                 Render::CRenderContext& ctx,
                 MONITORID monitor_id,
-                const RectI& glass_px) {
+                const SurfaceRegionKey& region_key,
+                const GlassConfig& cfg,
+                const RegionCluster& cluster) {
         if (!renderer || renderer->type() != Render::IHyprRenderer::RT_GL) {
             return;
         }
@@ -399,6 +587,8 @@ class GlassPipeline {
             return;
         }
 
+        flush_deferred_deletes();
+
         // Convert compositor damage region (framebuffer pixel coords) into RectI list.
         std::vector<RectI> damage_rects;
         ctx.m_data.damage.forEachRect([&](const pixman_box32_t& b) {
@@ -410,13 +600,14 @@ class GlassPipeline {
             });
         });
 
-        auto& cache = caches_[monitor_id];
-        const uint64_t cfg_hash = config.config_hash();
-        const auto decision = cache.gate.evaluate(
-            glass_px,
+        auto& mon_cache = caches_[monitor_id];
+        auto& cache = mon_cache.regions[region_key];
+        const uint64_t effective_hash = cfg.config_hash() ^ cluster.mask_hash;
+        auto decision = cache.gate.evaluate(
+            cluster.bbox,
             damage_rects,
-            config.refraction_margin,
-            cfg_hash,
+            cfg.refraction_margin,
+            effective_hash,
             static_cast<uint64_t>(monitor_id),
             fb_w,
             fb_h);
@@ -430,14 +621,46 @@ class GlassPipeline {
             return;
         }
 
-        const auto plan = DualKawasePlan::build(
+        const std::size_t current_bytes = cache.allocated_bytes();
+        const std::size_t total_bytes = mon_cache.total_allocated_bytes();
+        const std::size_t other_bytes = (total_bytes > current_bytes) ? (total_bytes - current_bytes) : 0U;
+        std::size_t remaining_budget =
+            (other_bytes < kDefaultMaxVramBytes) ? (kDefaultMaxVramBytes - other_bytes) : 0U;
+
+        DualKawasePlan plan = DualKawasePlan::build(
             decision.glass_bbox,
-            config.refraction_margin,
-            config.blur_passes,
+            cfg.refraction_margin,
+            cfg.blur_passes,
             fb_w,
-            fb_h);
+            fb_h,
+            kBytesPerPixelRgba8,
+            remaining_budget);
+
+        // If other regions' optional 1:1 source copies consumed the 1 MiB monitor budget,
+        // drop those optional copies (preserving their pyramids) and retry cleanly.
+        if (!plan.valid()) {
+            mon_cache.evict_optional_full_res(region_key);
+            const std::size_t updated_total = mon_cache.total_allocated_bytes();
+            const std::size_t updated_other = (updated_total > current_bytes) ? (updated_total - current_bytes) : 0U;
+            remaining_budget =
+                (updated_other < kDefaultMaxVramBytes) ? (kDefaultMaxVramBytes - updated_other) : 0U;
+            plan = DualKawasePlan::build(
+                decision.glass_bbox,
+                cfg.refraction_margin,
+                cfg.blur_passes,
+                fb_w,
+                fb_h,
+                kBytesPerPixelRgba8,
+                remaining_budget);
+        }
         if (!plan.valid()) {
             return;
+        }
+
+        // If the pyramid was never created or was released, force a resample pass.
+        if (!decision.resample_blur && (cache.levels.empty() || cache.levels[0].tex == 0)) {
+            decision.resample_blur = true;
+            decision.composite_glass = true;
         }
 
         Render::GL::CFramebufferBindingGuard fb_guard(gl);
@@ -458,7 +681,7 @@ class GlassPipeline {
 
             const RectI& cap = plan.capture_bbox;
 
-            // Optional 1:1 clipped source copy (only when total VRAM stays <= 1 MiB).
+            // Optional 1:1 clipped source copy (only when aggregate monitor VRAM stays <= 1 MiB).
             GLuint down_src_tex = src_tex_id;
             float u0 = static_cast<float>(cap.x) / static_cast<float>(fb_w);
             float v0 = static_cast<float>(cap.y) / static_cast<float>(fb_h);
@@ -495,7 +718,7 @@ class GlassPipeline {
             glUseProgram(down_prog_.program);
             glActiveTexture(GL_TEXTURE0);
             glUniform1i(down_u_.tex, 0);
-            glUniform1f(down_u_.radius, config.blur_radius);
+            glUniform1f(down_u_.radius, cfg.blur_radius);
 
             for (std::size_t i = 0; i < cache.levels.size(); ++i) {
                 const auto& dst = cache.levels[i];
@@ -517,12 +740,12 @@ class GlassPipeline {
                 src_h = dst.height;
             }
 
-            // Dual Kawase upsample back to level 0 (1/2 res clipped target).
+            // Dual Kawase upsample back to level 0.
             if (cache.levels.size() > 1U) {
                 glUseProgram(up_prog_.program);
                 glActiveTexture(GL_TEXTURE0);
                 glUniform1i(up_u_.tex, 0);
-                glUniform1f(up_u_.radius, config.blur_radius);
+                glUniform1f(up_u_.radius, cfg.blur_radius);
 
                 for (std::size_t idx = cache.levels.size() - 1U; idx > 0U; --idx) {
                     const auto& src = cache.levels[idx];
@@ -538,8 +761,8 @@ class GlassPipeline {
             }
 
             cache.gate.commit(decision.glass_bbox,
-                              config.refraction_margin,
-                              cfg_hash,
+                              cfg.refraction_margin,
+                              effective_hash,
                               static_cast<uint64_t>(monitor_id));
         } else if (cache.levels.empty() || cache.levels[0].tex == 0) {
             resampled_ok = false;
@@ -549,80 +772,154 @@ class GlassPipeline {
             gl->bindFramebuffer(GL_FRAMEBUFFER, src_fb_id);
             gl->setViewport(0, 0, fb_w, fb_h);
             glEnable(GL_SCISSOR_TEST);
-            glScissor(decision.glass_bbox.x,
-                      decision.glass_bbox.y,
-                      decision.glass_bbox.w,
-                      decision.glass_bbox.h);
 
             glEnable(GL_BLEND);
             glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
             const GLuint blur_tex = cache.levels[0].tex;
             const GLuint sharp_tex =
-                (plan.has_full_res_source && cache.full_res_source.tex != 0)
-                    ? cache.full_res_source.tex
-                    : blur_tex;
-
-            glUseProgram(glass_prog_.program);
-            glActiveTexture(GL_TEXTURE0);
-            glBindTexture(GL_TEXTURE_2D, blur_tex);
-            glUniform1i(glass_u_.blur_tex, 0);
-
-            glActiveTexture(GL_TEXTURE1);
-            glBindTexture(GL_TEXTURE_2D, sharp_tex);
-            glUniform1i(glass_u_.source_tex, 1);
+                (cache.full_res_source.tex != 0) ? cache.full_res_source.tex : blur_tex;
+            const GLuint env_tex = cache.levels.back().tex;
 
             const auto& g = decision.glass_bbox;
             const auto& c = plan.capture_bbox;
-            glUniform4f(glass_u_.quad_rect,
-                        static_cast<float>(g.x),
-                        static_cast<float>(g.y),
-                        static_cast<float>(g.w),
-                        static_cast<float>(g.h));
-            glUniform2f(glass_u_.fb_size, static_cast<float>(fb_w), static_cast<float>(fb_h));
-            glUniform4f(glass_u_.glass_rect,
-                        static_cast<float>(g.x),
-                        static_cast<float>(g.y),
-                        static_cast<float>(g.w),
-                        static_cast<float>(g.h));
-            glUniform4f(glass_u_.capture_rect,
-                        static_cast<float>(c.x),
-                        static_cast<float>(c.y),
-                        static_cast<float>(c.w),
-                        static_cast<float>(c.h));
-            const float dynamic_radius = std::min(static_cast<float>(g.h) * (16.8F / 66.0F),
-                                                  std::min(static_cast<float>(g.w), static_cast<float>(g.h)) * 0.5F);
-            glUniform4f(glass_u_.shape_params,
-                        dynamic_radius,
-                        config.corner_power,
-                        config.bevel_width,
-                        config.slab_thickness);
-            glUniform4f(glass_u_.ior_params,
-                        config.ior_r,
-                        config.ior_g,
-                        config.ior_b,
-                        static_cast<float>(static_cast<uint8_t>(config.material)));
-            glUniform4f(glass_u_.style_params,
-                        config.dark_mode ? 1.0F : 0.0F,
-                        config.increase_contrast ? 1.0F : 0.0F,
-                        config.clear_dim_floor_enabled ? 1.0F : 0.0F,
-                        config.clear_dim_floor);
-            glUniform3f(glass_u_.dark_luma_curve,
-                        config.dark_luma_a,
-                        config.dark_luma_b,
-                        config.dark_luma_c);
-            glUniform4f(glass_u_.highlight_params,
-                        config.highlight_angle_pos_deg * kDegToRad,
-                        config.highlight_angle_neg_deg * kDegToRad,
-                        config.highlight_intensity,
-                        config.vibrant_saturation);
-            glUniform4f(glass_u_.tint_params,
-                        config.tint_rgb[0],
-                        config.tint_rgb[1],
-                        config.tint_rgb[2],
-                        config.tint_strength);
 
-            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            if (cfg.optics_model == OpticsModel::TahoeDock) {
+                glUseProgram(dock_glass_prog_.program);
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, blur_tex);
+                glUniform1i(dock_u_.blur_tex, 0);
+
+                glActiveTexture(GL_TEXTURE1);
+                glBindTexture(GL_TEXTURE_2D, sharp_tex);
+                glUniform1i(dock_u_.source_tex, 1);
+
+                glUniform4f(dock_u_.quad_rect,
+                            static_cast<float>(g.x),
+                            static_cast<float>(g.y),
+                            static_cast<float>(g.w),
+                            static_cast<float>(g.h));
+                glUniform2f(dock_u_.fb_size, static_cast<float>(fb_w), static_cast<float>(fb_h));
+                glUniform4f(dock_u_.glass_rect,
+                            static_cast<float>(g.x),
+                            static_cast<float>(g.y),
+                            static_cast<float>(g.w),
+                            static_cast<float>(g.h));
+                glUniform4f(dock_u_.capture_rect,
+                            static_cast<float>(c.x),
+                            static_cast<float>(c.y),
+                            static_cast<float>(c.w),
+                            static_cast<float>(c.h));
+                const float dynamic_radius = std::min(static_cast<float>(g.h) * (16.8F / 66.0F),
+                                                      std::min(static_cast<float>(g.w), static_cast<float>(g.h)) * 0.5F);
+                glUniform4f(dock_u_.shape_params,
+                            dynamic_radius,
+                            cfg.corner_power,
+                            cfg.bevel_width,
+                            cfg.slab_thickness);
+                glUniform4f(dock_u_.ior_params,
+                            cfg.ior_r,
+                            cfg.ior_g,
+                            cfg.ior_b,
+                            static_cast<float>(static_cast<uint8_t>(cfg.material)));
+                glUniform4f(dock_u_.style_params,
+                            cfg.dark_mode ? 1.0F : 0.0F,
+                            cfg.increase_contrast ? 1.0F : 0.0F,
+                            cfg.clear_dim_floor_enabled ? 1.0F : 0.0F,
+                            cfg.clear_dim_floor);
+                glUniform3f(dock_u_.dark_luma_curve,
+                            cfg.dark_luma_a,
+                            cfg.dark_luma_b,
+                            cfg.dark_luma_c);
+                glUniform4f(dock_u_.highlight_params,
+                            cfg.highlight_angle_pos_deg * kDegToRad,
+                            cfg.highlight_angle_neg_deg * kDegToRad,
+                            cfg.highlight_intensity,
+                            cfg.vibrant_saturation);
+                glUniform4f(dock_u_.tint_params,
+                            cfg.tint_rgb[0],
+                            cfg.tint_rgb[1],
+                            cfg.tint_rgb[2],
+                            cfg.tint_strength);
+            } else {
+                glUseProgram(liquid_glass_prog_.program);
+                glActiveTexture(GL_TEXTURE0);
+                glBindTexture(GL_TEXTURE_2D, blur_tex);
+                glUniform1i(liquid_u_.blur_tex, 0);
+
+                glActiveTexture(GL_TEXTURE1);
+                glBindTexture(GL_TEXTURE_2D, sharp_tex);
+                glUniform1i(liquid_u_.source_tex, 1);
+
+                glActiveTexture(GL_TEXTURE2);
+                glBindTexture(GL_TEXTURE_2D, env_tex);
+                glUniform1i(liquid_u_.env_tex, 2);
+
+                glUniform4f(liquid_u_.quad_rect,
+                            static_cast<float>(g.x),
+                            static_cast<float>(g.y),
+                            static_cast<float>(g.w),
+                            static_cast<float>(g.h));
+                glUniform2f(liquid_u_.fb_size, static_cast<float>(fb_w), static_cast<float>(fb_h));
+                glUniform4f(liquid_u_.glass_rect,
+                            static_cast<float>(g.x),
+                            static_cast<float>(g.y),
+                            static_cast<float>(g.w),
+                            static_cast<float>(g.h));
+                glUniform4f(liquid_u_.capture_rect,
+                            static_cast<float>(c.x),
+                            static_cast<float>(c.y),
+                            static_cast<float>(c.w),
+                            static_cast<float>(c.h));
+                const auto& tab = cluster.tab;
+                glUniform4f(liquid_u_.radii,
+                            tab.radii[0],
+                            tab.radii[1],
+                            tab.radii[2],
+                            tab.radii[3]);
+                glUniform4f(liquid_u_.wash,
+                            cfg.wash_rgb[0],
+                            cfg.wash_rgb[1],
+                            cfg.wash_rgb[2],
+                            cfg.wash_alpha);
+                glUniform4f(liquid_u_.lens_params,
+                            cfg.liquid_rim_width,
+                            cfg.liquid_pull,
+                            cfg.liquid_split,
+                            cfg.liquid_haze);
+                glUniform4f(liquid_u_.finish_params,
+                            cfg.liquid_vividness,
+                            cfg.liquid_sheen,
+                            cfg.dark_mode ? 1.0F : 0.0F,
+                            static_cast<float>(tab.edge));
+                glUniform4f(liquid_u_.flares_hangs,
+                            tab.flare_left,
+                            tab.flare_right,
+                            tab.hang_left,
+                            tab.hang_right);
+                glUniform3f(liquid_u_.dark_luma_curve,
+                            cfg.dark_luma_a,
+                            cfg.dark_luma_b,
+                            cfg.dark_luma_c);
+                glUniform2f(liquid_u_.light_dir,
+                            cfg.light_dir_x,
+                            cfg.light_dir_y);
+            }
+
+            // Hardware-clip to every exact wl_surface->m_blurRegion sub-rect so multi-rect
+            // concave bar tabs never shade or blur empty transparent space.
+            if (cluster.rects.size() <= 1U) {
+                glScissor(g.x, g.y, g.w, g.h);
+                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            } else {
+                for (const RectI& mr : cluster.rects) {
+                    const RectI sc = mr.intersection(g);
+                    if (!sc.empty()) {
+                        glScissor(sc.x, sc.y, sc.w, sc.h);
+                        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+                    }
+                }
+            }
         }
 
         saved.restore();
@@ -636,14 +933,18 @@ class GlassPipeline {
     ShaderProgram copy_prog_{};
     ShaderProgram down_prog_{};
     ShaderProgram up_prog_{};
-    ShaderProgram glass_prog_{};
+    ShaderProgram dock_glass_prog_{};
+    ShaderProgram liquid_glass_prog_{};
 
     CopyUniforms copy_u_{};
     DownsampleUniforms down_u_{};
     UpsampleUniforms up_u_{};
-    GlassUniforms glass_u_{};
+    DockGlassUniforms dock_u_{};
+    LiquidLensUniforms liquid_u_{};
 
     std::unordered_map<MONITORID, MonitorGlassCache> caches_;
+    std::vector<GLuint> deferred_fbos_;
+    std::vector<GLuint> deferred_texs_;
 };
 
 // Global plugin state (single-threaded on compositor render loop).
@@ -651,21 +952,26 @@ HANDLE g_pluginHandle = nullptr;
 Render::IHyprRenderer* g_renderer = nullptr;
 CFunctionHook* g_renderLayerHook = nullptr;
 CHyprSignalListener g_monitorRemovedListener;
+CHyprSignalListener g_layerClosedListener;
 GlassPipeline g_pipeline;
 
 class CHyprlithicGlassPassElement final : public IPassElement {
   public:
     CHyprlithicGlassPassElement(Render::IHyprRenderer* renderer,
                                 MONITORID monitor_id,
-                                RectI glass_px,
+                                SurfaceRegionKey region_key,
+                                GlassConfig cfg,
+                                RegionCluster cluster,
                                 CBox logical_bounds)
         : renderer_(renderer),
           monitor_id_(monitor_id),
-          glass_px_(glass_px),
+          region_key_(region_key),
+          cfg_(std::move(cfg)),
+          cluster_(std::move(cluster)),
           logical_bounds_(logical_bounds) {}
 
     std::vector<UP<IPassElement>> draw(Render::CRenderContext& ctx) override {
-        g_pipeline.render(renderer_, ctx, monitor_id_, glass_px_);
+        g_pipeline.render(renderer_, ctx, monitor_id_, region_key_, cfg_, cluster_);
         return {};
     }
 
@@ -696,7 +1002,9 @@ class CHyprlithicGlassPassElement final : public IPassElement {
   private:
     Render::IHyprRenderer* renderer_ = nullptr;
     MONITORID monitor_id_ = MONITOR_INVALID;
-    RectI glass_px_{};
+    SurfaceRegionKey region_key_{};
+    GlassConfig cfg_{};
+    RegionCluster cluster_{};
     CBox logical_bounds_{};
 };
 
@@ -754,10 +1062,12 @@ void hkRenderLayer(Render::IHyprRenderer* thisptr,
         layer &&
         monitor &&
         hyprlithic::glass::is_target_namespace(layer->m_namespace)) {
-        if (auto wl_surface = layer->wlSurface(); wl_surface && wl_surface->m_hasBackgroundEffect && !wl_surface->m_blurRegion.empty()) {
+        if (auto wl_surface = layer->wlSurface();
+            wl_surface && wl_surface->m_hasBackgroundEffect && !wl_surface->m_blurRegion.empty()) {
             blur_guard.surface = wl_surface.get();
             blur_guard.had_bg_effect = true;
             blur_guard.modified_surface = true;
+
             const auto surf_box = layer->surfaceLogicalBox().value_or(layer->m_geometry);
             CRegion local_blur = wl_surface->m_blurRegion.copy();
             local_blur.translate(surf_box.pos() - monitor->m_position);
@@ -773,30 +1083,116 @@ void hkRenderLayer(Render::IHyprRenderer* thisptr,
                                  monitor_local_bounds.w,
                                  monitor_local_bounds.h);
 
-            if (!local_blur.empty()) {
-                const CBox logical_ext = local_blur.getExtents();
-                const float scale = std::max(monitor->m_scale, 0.25F);
-                CBox px_box = logical_ext;
-                px_box.scale(scale);
-                px_box.round();
+            const uint64_t surface_id = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(layer.get()));
+            GlassConfig preset_cfg = hyprlithic::glass::preset_for_namespace(layer->m_namespace, true);
 
-                const RectI glass_px{
-                    .x = static_cast<int32_t>(std::lround(px_box.x)),
-                    .y = static_cast<int32_t>(std::lround(px_box.y)),
-                    .w = static_cast<int32_t>(std::lround(px_box.w)),
-                    .h = static_cast<int32_t>(std::lround(px_box.h)),
+            if (!local_blur.empty()) {
+                const float scale = std::max(monitor->m_scale, 0.25F);
+                CBox surf_px_box = monitor_local_bounds;
+                surf_px_box.scale(scale);
+                surf_px_box.round();
+                const RectI surf_px_bounds{
+                    .x = static_cast<int32_t>(std::lround(surf_px_box.x)),
+                    .y = static_cast<int32_t>(std::lround(surf_px_box.y)),
+                    .w = static_cast<int32_t>(std::lround(surf_px_box.w)),
+                    .h = static_cast<int32_t>(std::lround(surf_px_box.h)),
                 };
 
-                if (!glass_px.empty()) {
-                    const double margin_logical =
-                        static_cast<double>(g_pipeline.config.refraction_margin) / static_cast<double>(scale);
-                    CBox expanded_logical = logical_ext;
+                uint8_t preferred_edge = 0U;
+                if (preset_cfg.preset == GlassPreset::ShellBar) {
+                    const double mon_w = monitor->m_size.x;
+                    const double mon_h = monitor->m_size.y;
+                    if (surf_box.h > surf_box.w && surf_box.w < mon_w * 0.5) {
+                        preferred_edge = (monitor_local_bounds.x + surf_box.w * 0.5 < mon_w * 0.5) ? 2U : 3U;
+                    } else {
+                        preferred_edge = (monitor_local_bounds.y + surf_box.h * 0.5 < mon_h * 0.5) ? 0U : 1U;
+                    }
+                }
+
+                std::vector<RectI> raw_px_rects;
+                local_blur.forEachRect([&](const pixman_box32_t& b) {
+                    CBox rbox{
+                        static_cast<double>(b.x1),
+                        static_cast<double>(b.y1),
+                        static_cast<double>(b.x2 - b.x1),
+                        static_cast<double>(b.y2 - b.y1),
+                    };
+                    rbox.scale(scale);
+                    rbox.round();
+                    const RectI ri{
+                        .x = static_cast<int32_t>(std::lround(rbox.x)),
+                        .y = static_cast<int32_t>(std::lround(rbox.y)),
+                        .w = static_cast<int32_t>(std::lround(rbox.w)),
+                        .h = static_cast<int32_t>(std::lround(rbox.h)),
+                    };
+                    if (!ri.empty()) {
+                        raw_px_rects.push_back(ri);
+                    }
+                });
+
+                std::vector<RegionCluster> clusters;
+                if (preset_cfg.optics_model == OpticsModel::TahoeDock) {
+                    // Preserve exact single-extent behavior for hyprlithic-dock / dock-popup.
+                    const CBox logical_ext = local_blur.getExtents();
+                    CBox px_box = logical_ext;
+                    px_box.scale(scale);
+                    px_box.round();
+                    const RectI glass_px{
+                        .x = static_cast<int32_t>(std::lround(px_box.x)),
+                        .y = static_cast<int32_t>(std::lround(px_box.y)),
+                        .w = static_cast<int32_t>(std::lround(px_box.w)),
+                        .h = static_cast<int32_t>(std::lround(px_box.h)),
+                    };
+                    if (!glass_px.empty()) {
+                        RegionCluster c{};
+                        c.bbox = glass_px;
+                        c.rects.push_back(glass_px);
+                        c.mask_hash = hyprlithic::glass::hash_region_rects(c.rects);
+                        clusters.push_back(std::move(c));
+                    }
+                } else {
+                    clusters = hyprlithic::glass::decompose_blur_region(
+                        raw_px_rects,
+                        surf_px_bounds,
+                        preset_cfg.preset,
+                        kDefaultScreenRoundingPx * scale,
+                        preferred_edge);
+                }
+
+                g_pipeline.trim_surface_regions(
+                    monitor->m_id,
+                    surface_id,
+                    static_cast<uint32_t>(clusters.size()));
+
+                const double inv_scale = 1.0 / static_cast<double>(scale);
+                const double margin_logical =
+                    static_cast<double>(preset_cfg.refraction_margin) * inv_scale;
+
+                for (std::size_t idx = 0; idx < clusters.size(); ++idx) {
+                    const RectI& bbox = clusters[idx].bbox;
+                    CBox expanded_logical{
+                        static_cast<double>(bbox.x) * inv_scale,
+                        static_cast<double>(bbox.y) * inv_scale,
+                        static_cast<double>(bbox.w) * inv_scale,
+                        static_cast<double>(bbox.h) * inv_scale,
+                    };
                     expanded_logical.expand(margin_logical);
 
                     Render::IHyprRenderer::addPassElement(
                         ctx,
-                        makeUnique<CHyprlithicGlassPassElement>(thisptr, monitor->m_id, glass_px, expanded_logical));
+                        makeUnique<CHyprlithicGlassPassElement>(
+                            thisptr,
+                            monitor->m_id,
+                            SurfaceRegionKey{
+                                .surface_id = surface_id,
+                                .region_index = static_cast<uint32_t>(idx),
+                            },
+                            preset_cfg,
+                            std::move(clusters[idx]),
+                            expanded_logical));
                 }
+            } else {
+                g_pipeline.trim_surface_regions(monitor->m_id, surface_id, 0U);
             }
 
             if (auto* ra = layer->m_ruleApplicator.get(); ra != nullptr) {
@@ -829,6 +1225,7 @@ void cleanup_all() noexcept {
         g_renderLayerHook = nullptr;
     }
     g_monitorRemovedListener.reset();
+    g_layerClosedListener.reset();
 
     if (eglGetCurrentContext() != EGL_NO_CONTEXT) {
         g_pipeline.destroy_gl_resources();
@@ -878,7 +1275,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             .name = "hyprlithic-glass",
             .description = "Liquid Glass compositor pass (disabled: Hyprland ABI mismatch)",
             .author = "Hyprlithic",
-            .version = "0.1.0",
+            .version = "0.2.0",
         };
     }
 
@@ -902,7 +1299,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             .name = "hyprlithic-glass",
             .description = "Liquid Glass compositor pass (disabled: symbol not found)",
             .author = "Hyprlithic",
-            .version = "0.1.0",
+            .version = "0.2.0",
         };
     }
 
@@ -924,21 +1321,27 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
             .name = "hyprlithic-glass",
             .description = "Liquid Glass compositor pass (disabled: hook failed)",
             .author = "Hyprlithic",
-            .version = "0.1.0",
+            .version = "0.2.0",
         };
     }
 
     g_monitorRemovedListener = Event::bus()->m_events.monitor.preRemoved.listen([](PHLMONITOR mon) {
-        if (mon && eglGetCurrentContext() != EGL_NO_CONTEXT) {
+        if (mon) {
             g_pipeline.release_monitor(mon->m_id);
+        }
+    });
+
+    g_layerClosedListener = Event::bus()->m_events.layer.closed.listen([](PHLLS layer) {
+        if (layer) {
+            g_pipeline.release_surface(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(layer.get())));
         }
     });
 
     return PLUGIN_DESCRIPTION_INFO{
         .name = "hyprlithic-glass",
-        .description = "macOS 26 Tahoe Liquid Glass compositor pass (clipped Dual Kawase + Snell + Cauchy)",
+        .description = "Tahoe dock + LiquidLens native shell compositor pass (clipped Dual Kawase + Snell + dispersion)",
         .author = "Hyprlithic",
-        .version = "0.1.0",
+        .version = "0.2.0",
     };
 }
 
