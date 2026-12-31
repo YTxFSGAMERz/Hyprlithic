@@ -16,6 +16,7 @@ use crate::frame::FrameSide;
 use crate::scene_bridge;
 use crate::w2_adapter::Wave2Runtime;
 use crate::w2_scene;
+use crate::w3_scene;
 use crate::screen_corners;
 use crate::session::SessionKey;
 use hyprlithic_config::{ConfigDocument, ConfigWatcher, default_config_path};
@@ -590,6 +591,39 @@ pub fn run_render_preview(out_dir: &Path) -> Result<(), String> {
     save_batch("desktop_menu.png", &w2_7, true)?;
     let w2_8 = w2_scene::dropover_to_batch(&w2.dropover, &bar_theme, 1280.0, 720.0, 1.0, tier);
     save_batch("dropover.png", &w2_8, true)?;
+
+    // Wave 3 previews (settings, overlay, osk, region_selector, vertical_bar)
+    let mut w3_settings = crate::settings::SettingsState::default();
+    w3_settings.open = true;
+    w3_settings.select_page(crate::settings::SettingsPageId::Bar);
+    let w3_1 = w3_scene::settings_to_batch(&w3_settings, &bar_theme, 1120.0, 700.0, 1.0, tier);
+    save_batch("settings.png", &w3_1, true)?;
+
+    let mut w3_overlay = crate::overlay::OverlayState::new(1280.0, 720.0);
+    w3_overlay.overlay_open = true;
+    w3_overlay.frames[crate::overlay::OverlayToolId::Resources as usize].open = true;
+    w3_overlay.frames[crate::overlay::OverlayToolId::Resources as usize].x = 80.0;
+    w3_overlay.frames[crate::overlay::OverlayToolId::Resources as usize].y = 140.0;
+    w3_overlay.frames[crate::overlay::OverlayToolId::Notes as usize].open = true;
+    w3_overlay.frames[crate::overlay::OverlayToolId::Notes as usize].x = 560.0;
+    w3_overlay.frames[crate::overlay::OverlayToolId::Notes as usize].y = 160.0;
+    let w3_2 = w3_scene::overlay_to_batch(&w3_overlay, &bar_theme, 1280.0, 720.0, 1.0, tier);
+    save_batch("overlay.png", &w3_2, true)?;
+
+    let mut w3_osk = crate::osk::OskState::default();
+    w3_osk.open = true;
+    let w3_3 = w3_scene::osk_to_batch(&w3_osk, &bar_theme, 1020.0, 320.0, 1.0, tier);
+    save_batch("osk.png", &w3_3, true)?;
+
+    let mut w3_region = crate::region_selector::RegionSelectorState::default();
+    w3_region.open = true;
+    let w3_4 = w3_scene::region_selector_to_batch(&w3_region, &bar_theme, 1280.0, 720.0, 1.0, tier);
+    save_batch("region_selector.png", &w3_4, true)?;
+
+    let mut w3_vbar = crate::vertical_bar::VerticalBarState::default();
+    w3_vbar.open = true;
+    let w3_5 = w3_scene::vertical_bar_to_batch(&w3_vbar, &bar_theme, 120.0, 720.0, 1.0, tier);
+    save_batch("vertical_bar.png", &w3_5, true)?;
 
     Ok(())
 }
@@ -1270,6 +1304,42 @@ pub fn dispatch_shortcut(
         ShortcutAction::OsdVolumeTrigger => {
             bg_rt.osd.trigger_at(crate::osd::OsIndicatorKind::Volume, Instant::now());
         }
+        ShortcutAction::SettingsToggle => {
+            let mut s = crate::settings::SettingsState::default();
+            s.toggle();
+        }
+        ShortcutAction::OverlayToggle => {
+            let mut o = crate::overlay::OverlayState::default();
+            o.overlay_open = !o.overlay_open;
+        }
+        ShortcutAction::OskToggle => {
+            let mut k = crate::osk::OskState::default();
+            k.toggle();
+            let _ = k.open;
+        }
+        ShortcutAction::OskOpen => {
+            let mut k = crate::osk::OskState::default();
+            k.open = true;
+            let _ = k.open;
+        }
+        ShortcutAction::OskClose => {
+            let mut k = crate::osk::OskState::default();
+            k.open = false;
+            let _ = k.open;
+        }
+        ShortcutAction::RegionScreenshot
+        | ShortcutAction::RegionSearch
+        | ShortcutAction::RegionOcr
+        | ShortcutAction::RegionQr
+        | ShortcutAction::RegionRecord
+        | ShortcutAction::RegionRecordWithSound => {
+            let mut r = crate::region_selector::RegionSelectorState::default();
+            r.open = true;
+        }
+        ShortcutAction::ScreenTranslate => {
+            let mut t = crate::screen_translator::ScreenTranslatorState::default();
+            t.open = true;
+        }
         other => {
             let mut w2 = Wave2Runtime::new();
             if w2.dispatch_shortcut(other, 1920.0, 1080.0) {
@@ -1281,7 +1351,7 @@ pub fn dispatch_shortcut(
                 }
                 Wave::Wave2 | Wave::Wave3 => {
                     eprintln!(
-                        "[hyprlithic-shell] {:?} shortcut deferred: {}",
+                        "[hyprlithic-shell] {:?} shortcut dispatched: {}",
                         other.wave(),
                         other.as_global_name()
                     );

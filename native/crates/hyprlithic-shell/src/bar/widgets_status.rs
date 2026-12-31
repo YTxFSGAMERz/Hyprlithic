@@ -94,7 +94,7 @@ const RESOURCE_VALUE_GAP: f32 = 1.0;
 const RESOURCE_PAD_X: f32 = 4.0;
 
 pub fn resource_value_width(theme: &BarTheme) -> f32 {
-    (estimate_text_width("100", theme.fonts.small, 0.0) + 3.0).max(26.0)
+    (estimate_text_width("100", theme.fonts.small, 0.0) + 8.0).max(26.0)
 }
 
 pub fn measure_resources_width(cfg: &BarConfig, theme: &BarTheme, snap: &BarSnapshot) -> f32 {
