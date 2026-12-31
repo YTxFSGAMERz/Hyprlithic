@@ -513,6 +513,63 @@ int main(int argc, char** argv) {
         std::printf("PASS: CENTER text centroid=%.2f px in 200px box (no double-centering)\n", cx);
     }
 
+    // 9. Regression check for #89: Expanded Split Hug left_tab (200+23 x 44+23, flares=(0,23), hangs=(23,0))
+    //    must fill the FULL 44px tab body, flare rightward along top edge, and hang downward along left edge.
+    {
+        HyprlithicGlassRegion left_tab{};
+        left_tab.bounds = { 0.0f, 0.0f, 223.0f, 67.0f };
+        left_tab.params = gp;
+        left_tab.params.width = 223.0f;
+        left_tab.params.height = 67.0f;
+        left_tab.params.radii[0] = 0.0f;
+        left_tab.params.radii[1] = 0.0f;
+        left_tab.params.radii[2] = 23.0f;
+        left_tab.params.radii[3] = 0.0f;
+        left_tab.params.flares[0] = 0.0f;
+        left_tab.params.flares[1] = 23.0f;
+        left_tab.params.hangs[0] = 23.0f;
+        left_tab.params.hangs[1] = 0.0f;
+        left_tab.params.edge = 0.0f;
+        left_tab.tier_hint = HYPRLITHIC_GLASS_TIER_SCREENCOPY;
+
+        HyprlithicDrawCmd lc{};
+        lc.kind = HYPRLITHIC_CMD_GLASS_REGION;
+        lc.opacity = 1.0f;
+        lc.ref_index = 0;
+
+        HyprlithicSceneBatch lb{};
+        lb.width = 223; lb.height = 67; lb.scale = 1.0f;
+        lb.cmds = &lc; lb.cmd_count = 1;
+        lb.glass_regions = &left_tab; lb.glass_region_count = 1;
+        lb.input_region_count = -1;
+
+        std::vector<uint8_t> lbuf(223u * 67u * 4u, 0);
+        if (!hyprlithic_renderer_submit_scene_offscreen(renderer, &lb, lbuf.data(), lbuf.size())) {
+            hyprlithic_renderer_destroy(renderer);
+            return fail("expanded Split Hug left_tab scene failed");
+        }
+        auto alpha_at = [&](uint32_t x, uint32_t y_top) -> uint8_t {
+            // glReadPixels is bottom-up
+            const uint32_t gl_y = 66u - y_top;
+            return lbuf[(gl_y * 223u + x) * 4u + 3u];
+        };
+        const uint8_t body_bot = alpha_at(100, 42);
+        const uint8_t body_right = alpha_at(198, 22);
+        const uint8_t hang_solid = alpha_at(1, 58);
+        const uint8_t hang_cut = alpha_at(20, 62);
+        const uint8_t flare_solid = alpha_at(204, 1);
+        const uint8_t flare_cut = alpha_at(218, 18);
+        if (body_bot < 200 || body_right < 200 || hang_solid < 128 || hang_cut > 10 ||
+            flare_solid < 128 || flare_cut > 10) {
+            std::fprintf(stderr,
+                         "FAIL: expanded left_tab geometry body_bot=%u body_right=%u hang=(%u/%u) flare=(%u/%u)\n",
+                         body_bot, body_right, hang_solid, hang_cut, flare_solid, flare_cut);
+            hyprlithic_renderer_destroy(renderer);
+            return 1;
+        }
+        std::printf("PASS: expanded Split Hug left_tab fills full 44px body + top flare + left hang\n");
+    }
+
     hyprlithic_renderer_texture_destroy(renderer, svg_tex);
     hyprlithic_renderer_texture_destroy(renderer, t0);
     hyprlithic_renderer_texture_destroy(renderer, t1);

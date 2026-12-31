@@ -403,6 +403,22 @@ unsafe extern "C" {
         out_rgba: *mut u8,
         out_cap: usize,
     ) -> c_int;
+    fn hyprlithic_renderer_submit_scene_offscreen_with_backdrop(
+        renderer: *mut HyprlithicRenderer,
+        batch: *const CSceneBatch,
+        backdrop_rgba: *const u8,
+        backdrop_w: u32,
+        backdrop_h: u32,
+        out_rgba: *mut u8,
+        out_cap: usize,
+    ) -> c_int;
+    fn hyprlithic_load_image_rgba_scaled(
+        path: *const c_char,
+        target_w: u32,
+        target_h: u32,
+        out_rgba: *mut u8,
+        out_cap: usize,
+    ) -> c_int;
     fn hyprlithic_renderer_compute_scene_hash(batch: *const CSceneBatch) -> u64;
     fn hyprlithic_renderer_texture_create_rgba(
         renderer: *mut HyprlithicRenderer,
@@ -856,12 +872,6 @@ impl Context {
     }
 }
 
-impl Drop for Context {
-    fn drop(&mut self) {
-        unsafe { hyprlithic_context_destroy(self.as_ptr()) };
-    }
-}
-
 pub struct Surface {
     ptr: NonNull<HyprlithicSurface>,
     _ctx: Arc<ContextInner>,
@@ -1049,19 +1059,36 @@ impl HeadlessRenderer {
         unsafe { hyprlithic_renderer_draw_shader_offscreen(self.ptr.as_ptr(), params, width, height) == 1 }
     }
 
-    pub fn submit_scene_offscreen(&self, batch: &RenderBatchOwned) -> Result<Vec<u8>, String> {
+    pub fn submit_scene_offscreen_with_backdrop(
+        &self,
+        batch: &RenderBatchOwned,
+        backdrop: Option<(&[u8], u32, u32)>,
+    ) -> Result<Vec<u8>, String> {
         let scale = if batch.scale > 0.01 { batch.scale } else { 1.0 };
         let pw = ((batch.width as f32 * scale) as u32).max(1);
         let ph = ((batch.height as f32 * scale) as u32).max(1);
         let mut rgba = vec![0u8; (pw as usize) * (ph as usize) * 4];
         let ffi_batch = batch.as_ffi_batch();
-        let ok = unsafe {
-            hyprlithic_renderer_submit_scene_offscreen(
-                self.ptr.as_ptr(),
-                &ffi_batch,
-                rgba.as_mut_ptr(),
-                rgba.len(),
-            )
+        let ok = match backdrop {
+            Some((buf, bw, bh)) if bw > 0 && bh > 0 && buf.len() >= (bw as usize) * (bh as usize) * 4 => unsafe {
+                hyprlithic_renderer_submit_scene_offscreen_with_backdrop(
+                    self.ptr.as_ptr(),
+                    &ffi_batch,
+                    buf.as_ptr(),
+                    bw,
+                    bh,
+                    rgba.as_mut_ptr(),
+                    rgba.len(),
+                )
+            },
+            _ => unsafe {
+                hyprlithic_renderer_submit_scene_offscreen(
+                    self.ptr.as_ptr(),
+                    &ffi_batch,
+                    rgba.as_mut_ptr(),
+                    rgba.len(),
+                )
+            },
         };
         if ok == 1 {
             Ok(rgba)
@@ -1237,6 +1264,49 @@ fn adler32(data: &[u8]) -> u32 {
 
 /// Composite a premultiplied RGBA foreground buffer over an opaque backdrop gradient RGB so
 /// translucent glass previews remain vividly readable without relying on viewer chessboards.
+/// Loads and aspect-fill crops/scales an image file into a top-down RGBA8 buffer using gdk-pixbuf.
+pub fn load_image_rgba_scaled(path: &Path, target_w: u32, target_h: u32) -> Option<Vec<u8>> {
+    let cs = CString::new(path.to_string_lossy().as_bytes()).ok()?;
+    let needed = (target_w as usize).checked_mul(target_h as usize)?.checked_mul(4)?;
+    let mut buf = vec![0u8; needed];
+    let ok = unsafe {
+        hyprlithic_load_image_rgba_scaled(cs.as_ptr(), target_w, target_h, buf.as_mut_ptr(), buf.len())
+    };
+    (ok == 1).then_some(buf)
+}
+
+/// Composites a premultiplied bottom-up OpenGL RGBA buffer over a top-down RGBA backdrop.
+pub fn composite_over_rgba_backdrop(
+    rgba_bottom_up: &mut [u8],
+    width: u32,
+    height: u32,
+    backdrop_top_down: &[u8],
+    bd_w: u32,
+    bd_h: u32,
+) {
+    let pw = width.max(1) as usize;
+    let ph = height.max(1) as usize;
+    let bw = bd_w.max(1) as usize;
+    let bh = bd_h.max(1) as usize;
+    if backdrop_top_down.len() < bw * bh * 4 || rgba_bottom_up.len() < pw * ph * 4 {
+        composite_over_preview_backdrop(rgba_bottom_up, width, height);
+        return;
+    }
+    for y in 0..ph {
+        let src_y = (ph - 1 - y).min(bh - 1);
+        for x in 0..pw {
+            let idx = (y * pw + x) * 4;
+            let bidx = (src_y * bw + x.min(bw - 1)) * 4;
+            let fa = rgba_bottom_up[idx + 3] as f32 / 255.0;
+            let inv = 1.0 - fa;
+            rgba_bottom_up[idx] = (rgba_bottom_up[idx] as f32 + backdrop_top_down[bidx] as f32 * inv).clamp(0.0, 255.0) as u8;
+            rgba_bottom_up[idx + 1] = (rgba_bottom_up[idx + 1] as f32 + backdrop_top_down[bidx + 1] as f32 * inv).clamp(0.0, 255.0) as u8;
+            rgba_bottom_up[idx + 2] = (rgba_bottom_up[idx + 2] as f32 + backdrop_top_down[bidx + 2] as f32 * inv).clamp(0.0, 255.0) as u8;
+            rgba_bottom_up[idx + 3] = 255;
+        }
+    }
+}
+
 pub fn composite_over_preview_backdrop(rgba_bottom_up: &mut [u8], width: u32, height: u32) {
     let pw = width.max(1) as usize;
     let ph = height.max(1) as usize;

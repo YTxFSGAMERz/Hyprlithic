@@ -43,7 +43,7 @@ fn split_hug_corner_style_6_has_3_tabs_height_44_and_tight_blur_regions() {
         tooltip: "Discord".into(),
         icon: "discord".into(),
         pinned: true,
-        menu: vec![],
+        ..TrayItemSnapshot::default()
     });
     let mon = MonitorLayout::default();
     let frame = ctrl.build_frame(&snap, &mon, 0);
@@ -214,7 +214,7 @@ fn preview_fixes_workspaces_snap_systray_fallback_and_clock_padding() {
         tooltip: "Discord".into(),
         icon: "discord".into(),
         pinned: true,
-        menu: vec![],
+        ..TrayItemSnapshot::default()
     });
     let mon = MonitorLayout::default();
     let frame = ctrl.build_frame(&snap, &mon, 0);
@@ -332,7 +332,10 @@ fn systray_menu_submenu_stack_and_workspaces_alt_hit_mapping() {
         tooltip: "App".into(),
         icon: "app".into(),
         pinned: true,
-        menu: vec![TrayMenuNode {
+        ..TrayItemSnapshot::default()
+    };
+    let mut item = item;
+    item.menu = vec![TrayMenuNode {
             id: 1,
             label: "More".into(),
             icon: String::new(),
@@ -350,8 +353,8 @@ fn systray_menu_submenu_stack_and_workspaces_alt_hit_mapping() {
                 checked: true,
                 children: vec![],
             }],
-        }],
-    };
+        },
+    ];
     let mut menu = SysTrayMenuState::default();
     menu.open("app".into(), Rect::new(100.0, 0.0, 20.0, 44.0));
     assert_eq!(menu.current_entries(&item).len(), 1);
@@ -367,6 +370,193 @@ fn systray_menu_submenu_stack_and_workspaces_alt_hit_mapping() {
     assert_eq!(ws.index_at(10.0, &cfg), Some(0));
     assert_eq!(ws.index_at(40.0, &cfg), Some(1));
     assert_eq!(ws.index_at(50.0, &cfg), Some(2));
+}
+
+#[test]
+fn systray_texture_id_slot_emits_image_and_falls_back_to_monogram() {
+    let mut ctrl = BarController::default();
+    let mut snap = default_snap();
+    snap.tray_items.push(TrayItemSnapshot {
+        id: "uploaded".into(),
+        title: "Uploaded".into(),
+        icon: "unresolved-name".into(),
+        icon_rgba: Some(TrayIconRgba { width: 2, height: 2, rgba: vec![255; 16] }),
+        texture_id: Some(42),
+        pinned: true,
+        ..TrayItemSnapshot::default()
+    });
+    snap.tray_items.push(TrayItemSnapshot {
+        id: "zero-tex".into(),
+        title: "Zero".into(),
+        icon: "unresolved-zero".into(),
+        texture_id: Some(0),
+        pinned: true,
+        ..TrayItemSnapshot::default()
+    });
+    snap.tray_items.push(TrayItemSnapshot {
+        id: "overflow-tex".into(),
+        title: "Overflow".into(),
+        icon: "unresolved-ov".into(),
+        texture_id: Some(99),
+        pinned: false,
+        ..TrayItemSnapshot::default()
+    });
+
+    assert!(snap.tray_items[0].icon_rgba.as_ref().unwrap().is_valid());
+    assert!(!TrayIconRgba { width: 2, height: 2, rgba: vec![0; 15] }.is_valid());
+    assert!(!TrayIconRgba { width: 0, height: 2, rgba: vec![] }.is_valid());
+    assert_eq!(parse_texture_id_source("tex:42"), Some(42));
+    assert_eq!(parse_texture_id_source("tex:0"), None);
+    assert_eq!(parse_texture_id_source("tex:abc"), None);
+    assert_eq!(parse_texture_id_source("discord"), None);
+    assert!(is_resolved_image_source("tex:42"));
+    assert!(!is_resolved_image_source("tex:0"));
+
+    let mon = MonitorLayout::default();
+    let frame = ctrl.build_frame(&snap, &mon, 0);
+    // Uploaded texture_id=42 emits DrawNode::Image with "tex:42" (not monogram).
+    assert!(frame.bar_nodes.iter().any(|n| matches!(n, DrawNode::Image { source, .. } if source == "tex:42")));
+    // texture_id=Some(0) falls back to monogram "Z" (no "tex:0" Image).
+    assert!(frame.bar_nodes.iter().any(|n| matches!(n, DrawNode::Text { text, .. } if text == "Z")));
+    assert!(!frame.bar_nodes.iter().any(|n| matches!(n, DrawNode::Image { source, .. } if source == "tex:0")));
+
+    // Overflow popup also emits DrawNode::Image with "tex:99".
+    let mut ov_nodes = Vec::new();
+    let mut ov_hits = Vec::new();
+    popups::emit_systray_overflow_popup(
+        Rect::new(0.0, 0.0, 68.0, 68.0),
+        &ctrl.config,
+        &ctrl.theme,
+        &snap,
+        ctrl.theme.col_on_layer1,
+        &mut ov_nodes,
+        &mut ov_hits,
+    );
+    assert!(ov_nodes.iter().any(|n| matches!(n, DrawNode::Image { source, .. } if source == "tex:99")));
+}
+
+#[test]
+fn split_hug_glass_rects_expand_outward_by_fillets_for_full_44px_body() {
+    let base = Rect::new(100.0, 0.0, 200.0, 44.0);
+    assert_eq!(
+        expand_rect_for_fillets(base, GlassFillets { flare_left: 0.0, flare_right: 23.0, hang_left: 23.0, hang_right: 0.0, edge: Edge::Top }),
+        Rect::new(100.0, 0.0, 223.0, 67.0)
+    );
+    assert_eq!(
+        expand_rect_for_fillets(base, GlassFillets { flare_left: 23.0, flare_right: 23.0, hang_left: 0.0, hang_right: 0.0, edge: Edge::Top }),
+        Rect::new(77.0, 0.0, 246.0, 44.0)
+    );
+    assert_eq!(
+        expand_rect_for_fillets(base, GlassFillets { flare_left: 23.0, flare_right: 0.0, hang_left: 0.0, hang_right: 23.0, edge: Edge::Bottom }),
+        Rect::new(77.0, -23.0, 223.0, 67.0)
+    );
+    assert_eq!(
+        expand_rect_for_fillets(base, GlassFillets { flare_left: 10.0, flare_right: 12.0, hang_left: 8.0, hang_right: 0.0, edge: Edge::Left }),
+        Rect::new(100.0, -10.0, 208.0, 66.0)
+    );
+    assert_eq!(
+        expand_rect_for_fillets(base, GlassFillets { flare_left: 10.0, flare_right: 12.0, hang_left: 0.0, hang_right: 8.0, edge: Edge::Right }),
+        Rect::new(92.0, -10.0, 208.0, 66.0)
+    );
+
+    let mut ctrl = BarController::default();
+    let snap = default_snap();
+    let mon = MonitorLayout::default();
+    let frame = ctrl.build_frame(&snap, &mon, 0);
+    let tab_glass: Vec<(Rect, GlassFillets)> = frame
+        .bar_nodes
+        .iter()
+        .filter_map(|n| match n {
+            DrawNode::GlassRect { rect, params } if params.fillets.flare_left > 0.0 || params.fillets.flare_right > 0.0 => {
+                Some((*rect, params.fillets))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tab_glass.len(), 3);
+    // Left tab: full 44px body + 23px hang = 67px height; right flare expands width by 23px.
+    let (lr, lf) = tab_glass[0];
+    assert_eq!(lf.hang_left, 23.0);
+    assert_eq!(lf.flare_right, 23.0);
+    assert_eq!(lr.h, 67.0);
+    assert_eq!(lr.w, frame.surface_spec.blur_regions[0].w + 23.0);
+    // Center tab: flares on both sides, zero hang -> 44px height, +46px width.
+    let (cr, cf) = tab_glass[1];
+    assert_eq!(cf.flare_left, 23.0);
+    assert_eq!(cf.flare_right, 23.0);
+    assert_eq!(cr.h, 44.0);
+    assert_eq!(cr.x, frame.surface_spec.blur_regions[1].x - 23.0);
+    assert_eq!(cr.w, frame.surface_spec.blur_regions[1].w + 46.0);
+    // Right tab: left flare + right hang -> 67px height, +23px width.
+    let (rr, rf) = tab_glass[2];
+    assert_eq!(rf.flare_left, 23.0);
+    assert_eq!(rf.hang_right, 23.0);
+    assert_eq!(rr.h, 67.0);
+    assert_eq!(rr.x, frame.surface_spec.blur_regions[2].x - 23.0);
+    assert_eq!(rr.w, frame.surface_spec.blur_regions[2].w + 23.0);
+    // HitRegion for BarBackground stays on exact unexpanded pill_rect.
+    let bg_hits: Vec<Rect> = frame
+        .hits
+        .iter()
+        .filter(|h| h.target == HitTarget::BarBackground)
+        .map(|h| h.rect)
+        .collect();
+    assert_eq!(bg_hits, frame.surface_spec.blur_regions);
+}
+
+#[test]
+fn resources_spacing_leaves_split_hug_clearance_and_symbolic_tray_tints() {
+    let mut ctrl = BarController::default();
+    let snap = default_snap();
+    let mon = MonitorLayout::default();
+    let frame = ctrl.build_frame(&snap, &mon, 0);
+
+    // Tightened 9-chip Resources keeps clear gap between all 3 Split Hug flare tips at 1920px.
+    let tab_glass: Vec<Rect> = frame
+        .bar_nodes
+        .iter()
+        .filter_map(|n| match n {
+            DrawNode::GlassRect { rect, params }
+                if params.fillets.flare_left > 0.0 || params.fillets.flare_right > 0.0 =>
+            {
+                Some(*rect)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tab_glass.len(), 3);
+    assert!(
+        tab_glass[1].x - tab_glass[0].right() >= 40.0,
+        "left-center flare gap too tight: {}",
+        tab_glass[1].x - tab_glass[0].right()
+    );
+    assert!(
+        tab_glass[2].x - tab_glass[1].right() >= 40.0,
+        "center-right flare gap too tight: {}",
+        tab_glass[2].x - tab_glass[1].right()
+    );
+    assert!(resource_value_width(&ctrl.theme) >= 26.0);
+
+    // Symbolic tray icons always emit foreground tint even when `tray.monochrome_icons` is false.
+    assert!(is_symbolic_icon_name("/usr/share/icons/breeze/status/22/org.telegram.desktop-symbolic.svg"));
+    assert!(is_symbolic_icon_name("network-wired-symbolic"));
+    assert!(!is_symbolic_icon_name("discord.png"));
+    let tg = TrayItemSnapshot {
+        id: "telegram".into(),
+        title: "Telegram".into(),
+        icon: "/usr/share/icons/breeze/status/22/org.telegram.desktop-symbolic.svg".into(),
+        texture_id: Some(77),
+        pinned: true,
+        ..TrayItemSnapshot::default()
+    };
+    let mut nodes = Vec::new();
+    let fg = ctrl.theme.col_on_layer1;
+    widgets_status::emit_systray_icon(Rect::new(0.0, 0.0, 20.0, 20.0), &tg, false, &ctrl.theme, fg, &mut nodes);
+    assert!(nodes.iter().any(|n| matches!(
+        n,
+        DrawNode::Image { source, monochrome: true, tint: Some(c), .. }
+            if source == "tex:77" && *c == fg
+    )));
 }
 
 #[test]

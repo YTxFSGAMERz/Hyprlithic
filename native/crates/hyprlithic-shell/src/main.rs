@@ -9,15 +9,25 @@ mod background;
 mod bar;
 mod bar_adapter;
 mod bg_adapter;
+mod desktop_menu;
+mod dropover;
+mod equalizer;
 mod ffi;
 mod frame;
 mod lock;
+mod media_controls;
 mod notifications;
 mod osd;
+mod overview;
 mod polkit;
 mod scene_bridge;
 mod screen_corners;
 mod session;
+mod sidebar_left;
+mod sidebar_right;
+mod w2_adapter;
+mod w2_scene;
+mod wallpaper_selector;
 
 use std::env;
 use std::path::PathBuf;
@@ -32,19 +42,19 @@ const MODULES: &[(&str, u8, &str)] = &[
     ("sessionScreen", 1, "wave1-live"),
     ("lock", 1, "wave1-live"),
     ("polkit", 1, "wave1-live"),
-    ("desktopMenu", 2, "planned-wave2"),
+    ("desktopMenu", 2, "wave2-live"),
     ("dock", 2, "planned-wave2"),
-    ("mediaControls", 2, "planned-wave2"),
-    ("overview", 3, "planned-wave3"),
-    ("wallpaperSelector", 3, "planned-wave3"),
-    ("sidebarLeft", 3, "planned-wave3"),
-    ("sidebarRight", 3, "planned-wave3"),
-    ("dropover", 3, "planned-wave3"),
+    ("mediaControls", 2, "wave2-live"),
+    ("overview", 2, "wave2-live"),
+    ("wallpaperSelector", 2, "wave2-live"),
+    ("sidebarLeft", 2, "wave2-live"),
+    ("sidebarRight", 2, "wave2-live"),
+    ("dropover", 2, "wave2-live"),
     ("overlay", 3, "planned-wave3"),
     ("settings", 3, "planned-wave3"),
     ("regionSelector", 3, "planned-wave3"),
     ("screenTranslator", 3, "planned-wave3"),
-    ("equalizer", 3, "planned-wave3"),
+    ("equalizer", 2, "wave2-live"),
     ("onScreenKeyboard", 3, "planned-wave3"),
 ];
 

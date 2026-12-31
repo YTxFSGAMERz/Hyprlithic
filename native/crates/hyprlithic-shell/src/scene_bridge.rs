@@ -445,7 +445,7 @@ impl<'a> DrawNodeEmitter<'a> {
                     monochrome: _,
                     tint,
                 } => {
-                    let tex_id = self.textures.get(source).copied().unwrap_or(0);
+                    let tex_id = crate::bar::parse_texture_id_source(source).or_else(|| self.textures.get(source).copied()).unwrap_or(0);
                     let r = self.rect(rect.x, rect.y, rect.w, rect.h);
                     let id = self.alloc_id();
                     if tex_id != 0 {

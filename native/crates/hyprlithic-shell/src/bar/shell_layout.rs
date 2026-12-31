@@ -1092,6 +1092,20 @@ pub fn compute_bar_layout(
     }
 }
 
+/// Expands a glass quad outward past `pill_rect` by concave `flares`/`hangs` matching
+/// `BarContent.qml`'s `WindowGlass` margins so the shader's inset leaves the full tab body intact.
+pub fn expand_rect_for_fillets(rect: Rect, fillets: GlassFillets) -> Rect {
+    let fl = fillets.flare_left.max(0.0);
+    let fr = fillets.flare_right.max(0.0);
+    let hang = fillets.hang_left.max(fillets.hang_right).max(0.0);
+    match fillets.edge {
+        Edge::Top => rect.expand(fl, 0.0, fr, hang),
+        Edge::Bottom => rect.expand(fl, hang, fr, 0.0),
+        Edge::Left => rect.expand(0.0, fl, hang, fr),
+        Edge::Right => rect.expand(hang, fl, 0.0, fr),
+    }
+}
+
 fn subtract_rect_horizontal(base: Rect, cut: Rect) -> Vec<Rect> {
     let overlap_x = base.x.max(cut.x) < base.right().min(cut.right());
     let overlap_y = base.y.max(cut.y) < base.bottom().min(cut.bottom());
@@ -1133,8 +1147,9 @@ pub fn emit_bar_chrome(
                           fillets: GlassFillets| {
         if cfg.glass.enable && fill.a > 0.0 {
             let wash = theme.glass_wash(&cfg.glass, smart_mode, fill);
+            let glass_rect = expand_rect_for_fillets(rect, fillets);
             nodes.push(DrawNode::GlassRect {
-                rect,
+                rect: glass_rect,
                 params: GlassParams {
                     tier: layout.surface_spec.glass_tier,
                     radii,

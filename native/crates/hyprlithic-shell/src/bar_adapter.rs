@@ -407,6 +407,92 @@ pub fn sync_hypr(snap: &mut BarSnapshot, wm: &HyprlandBackend) {
     }
 }
 
+/// Ensures `snap.hypr.workspaces` always contains slots `1..=shown` (matching QML `bar.workspaces.shown`).
+pub fn pad_workspaces_shown(snap: &mut BarSnapshot, shown: usize) {
+    let target = shown.max(1) as i32;
+    for id in 1..=target {
+        if !snap.hypr.workspaces.iter().any(|w| w.id == id) {
+            snap.hypr.workspaces.push(WorkspaceEntry {
+                id,
+                occupied: false,
+                urgent: false,
+                is_special: false,
+                window_icons: Vec::new(),
+            });
+        }
+    }
+    snap.hypr.workspaces.sort_by_key(|w| w.id);
+}
+
+/// Applies Qt-style `time.dateFormat` (e.g. `ddd, dd/MM`) and `time.format` (e.g. `h:mm AP`).
+pub fn apply_time_format(snap: &mut BarSnapshot, cfg: &Config) {
+    let now_s = if snap.datetime.epoch_s > 0 {
+        snap.datetime.epoch_s
+    } else {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0)
+    };
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe {
+        libc::localtime_r(&now_s, &mut tm);
+    }
+    if !cfg.time.date_format.is_empty() {
+        let formatted = format_qt_datetime(&cfg.time.date_format, &tm);
+        if !formatted.is_empty() {
+            snap.datetime.long_date = formatted;
+        }
+    }
+    if !cfg.time.format.is_empty() {
+        let formatted = format_qt_datetime(&cfg.time.format, &tm);
+        if !formatted.is_empty() {
+            snap.datetime.time_str = formatted;
+        }
+    }
+}
+
+fn format_qt_datetime(pattern: &str, tm: &libc::tm) -> String {
+    const DAYS_SHORT: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const DAYS_LONG: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const MONTHS_SHORT: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const MONTHS_LONG: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    let wday = (tm.tm_wday as usize).min(6);
+    let mon = (tm.tm_mon as usize).min(11);
+    let day = tm.tm_mday;
+    let year = tm.tm_year + 1900;
+    let hour24 = tm.tm_hour;
+    let hour12 = match hour24 % 12 { 0 => 12, h => h };
+    let is_pm = hour24 >= 12;
+    let is_12h = pattern.contains("AP") || pattern.contains("ap");
+    let display_hour = if is_12h { hour12 } else { hour24 };
+
+    let mut out = String::with_capacity(pattern.len() + 8);
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let rest: String = chars[i..].iter().collect();
+        if rest.starts_with("dddd") { out.push_str(DAYS_LONG[wday]); i += 4; }
+        else if rest.starts_with("ddd") { out.push_str(DAYS_SHORT[wday]); i += 3; }
+        else if rest.starts_with("dd") { out.push_str(&format!("{day:02}")); i += 2; }
+        else if rest.starts_with('d') { out.push_str(&format!("{day}")); i += 1; }
+        else if rest.starts_with("MMMM") { out.push_str(MONTHS_LONG[mon]); i += 4; }
+        else if rest.starts_with("MMM") { out.push_str(MONTHS_SHORT[mon]); i += 3; }
+        else if rest.starts_with("MM") { out.push_str(&format!("{:02}", mon + 1)); i += 2; }
+        else if rest.starts_with("yyyy") { out.push_str(&format!("{year:04}")); i += 4; }
+        else if rest.starts_with("yy") { out.push_str(&format!("{:02}", year % 100)); i += 2; }
+        else if rest.starts_with("HH") { out.push_str(&format!("{hour24:02}")); i += 2; }
+        else if rest.starts_with("hh") { out.push_str(&format!("{display_hour:02}")); i += 2; }
+        else if rest.starts_with('h') || rest.starts_with('H') { out.push_str(&format!("{display_hour}")); i += 1; }
+        else if rest.starts_with("mm") { out.push_str(&format!("{:02}", tm.tm_min)); i += 2; }
+        else if rest.starts_with("ss") { out.push_str(&format!("{:02}", tm.tm_sec)); i += 2; }
+        else if rest.starts_with("AP") { out.push_str(if is_pm { "PM" } else { "AM" }); i += 2; }
+        else if rest.starts_with("ap") { out.push_str(if is_pm { "pm" } else { "am" }); i += 2; }
+        else { out.push(chars[i]); i += 1; }
+    }
+    out
+}
+
 pub fn sync_datetime(snap: &mut BarSnapshot, dt: &SvcDateTime) {
     snap.datetime.time_str = dt.time.clone();
     snap.datetime.short_date = dt.short_date.clone();
@@ -487,6 +573,8 @@ pub fn sync_tray(snap: &mut BarSnapshot, store: &TrayStore) {
             icon: it.icon_name.clone(),
             pinned: true,
             menu: Vec::new(),
+            icon_rgba: None,
+            texture_id: None,
         });
     }
     for it in store.unpinned_items() {
@@ -497,6 +585,8 @@ pub fn sync_tray(snap: &mut BarSnapshot, store: &TrayStore) {
             icon: it.icon_name.clone(),
             pinned: false,
             menu: Vec::new(),
+            icon_rgba: None,
+            texture_id: None,
         });
     }
     snap.tray_items = items;
@@ -752,6 +842,8 @@ pub fn enrich_preview_snapshot(snap: &mut BarSnapshot) {
             icon: "discord".into(),
             pinned: true,
             menu: Vec::new(),
+            icon_rgba: None,
+            texture_id: None,
         });
         snap.tray_items.push(TrayItemSnapshot {
             id: "steam".into(),
@@ -760,6 +852,8 @@ pub fn enrich_preview_snapshot(snap: &mut BarSnapshot) {
             icon: "steam".into(),
             pinned: true,
             menu: Vec::new(),
+            icon_rgba: None,
+            texture_id: None,
         });
     }
     if snap.notifications.popups.is_empty() {

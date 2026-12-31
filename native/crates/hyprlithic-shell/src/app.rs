@@ -10,10 +10,12 @@ use crate::bg_adapter::BgSysRuntime;
 use crate::ffi::{
     self, AnchorMask, CEvent, Context, GlassTier, HeadlessRenderer, IntRect,
     KeyboardInteractivity, LayerLevel, PangoTextMeasurer, Surface, composite_over_preview_backdrop,
-    event_type, write_png_rgba,
+    composite_over_rgba_backdrop, event_type, load_image_rgba_scaled, write_png_rgba,
 };
 use crate::frame::FrameSide;
 use crate::scene_bridge;
+use crate::w2_adapter::Wave2Runtime;
+use crate::w2_scene;
 use crate::screen_corners;
 use crate::session::SessionKey;
 use hyprlithic_config::{ConfigDocument, ConfigWatcher, default_config_path};
@@ -276,20 +278,50 @@ pub fn run_render_preview(out_dir: &Path) -> Result<(), String> {
     bar_adapter::sync_telemetry(&mut snap, &tel);
     bar_adapter::sync_power(&mut snap, &power);
     bar_adapter::sync_datetime(&mut snap, &dt);
+    bar_adapter::apply_time_format(&mut snap, &cfg_doc.config);
     bar_adapter::sync_hypr(&mut snap, &wm);
+    bar_adapter::pad_workspaces_shown(&mut snap, cfg_doc.config.bar.workspaces.shown.max(1) as usize);
     bar_adapter::sync_profile(&mut snap, &cfg_doc.config);
     bar_adapter::enrich_preview_snapshot(&mut snap);
+
+    // Load real tray icon SVG texture into HeadlessRenderer when available.
+    let mut textures: HashMap<String, u32> = HashMap::new();
+    let telegram_svg_path = Path::new("/usr/share/icons/breeze/status/22/org.telegram.desktop-symbolic.svg");
+    if let Ok(svg_text) = fs::read_to_string(telegram_svg_path) {
+        let tinted = svg_text
+            .replace("#232629", "#f2ecee")
+            .replace("currentColor", "#f2ecee");
+        if let Some((tex_id, _, _)) = renderer.load_svg_data(tinted.as_bytes(), 36, 36)
+    {
+        textures.insert("telegram".into(), tex_id);
+        textures.insert("org.telegram.desktop".into(), tex_id);
+        if let Some(first) = snap.tray_items.first_mut() {
+            first.id = "org.telegram.desktop".into();
+            first.title = "Telegram".into();
+            first.tooltip = "Telegram".into();
+            first.icon = "telegram".into();
+            first.texture_id = Some(tex_id);
+        }
+        }
+    }
+
+    // Load real user wallpaper (config.json background.wallpaperPath) at 1920x1080 for liquidLens refraction.
+    let wp_path = if cfg_doc.config.background.wallpaper_path.is_empty() {
+        PathBuf::from("/home/fsociety/Pictures/Wallpapers/naive-wallhaven-21y2vg.png")
+    } else {
+        PathBuf::from(&cfg_doc.config.background.wallpaper_path)
+    };
+    let wallpaper_1080 = load_image_rgba_scaled(&wp_path, 1920, 1080);
 
     let mut bg_rt = BgSysRuntime::new(&cfg_doc.config);
     bg_rt.populate_preview_states(&dt.long_date, Some(&power));
 
-    let textures = HashMap::new();
     let preview_tier = Some(GlassTier::LiquidLensFallback);
     let now_ms = epoch_ms();
 
     println!("hyprlithic-shell --render-preview -> {}", out_dir.display());
     println!(
-        "  GPU:   {} | {} | {} | node={} | amd={} nvidia={}",
+        "  GPU:      {} | {} | {} | node={} | amd={} nvidia={}",
         gpu.vendor_str(),
         gpu.renderer_str(),
         gpu.gl_version_str(),
@@ -297,19 +329,52 @@ pub fn run_render_preview(out_dir: &Path) -> Result<(), String> {
         gpu.is_amd_igpu,
         gpu.is_nvidia
     );
-    println!("  Fonts: {}", fonts.join(", "));
+    println!(
+        "  Backdrop: {} ({})",
+        wp_path.display(),
+        if wallpaper_1080.is_some() { "loaded 1920x1080" } else { "synthetic fallback" }
+    );
+    println!("  Fonts:    {}", fonts.join(", "));
+
+    let crop_backdrop = |bw: u32, bh: u32, off_x: u32, off_y: u32| -> Option<Vec<u8>> {
+        let wp = wallpaper_1080.as_ref()?;
+        let mut out = vec![0u8; (bw as usize) * (bh as usize) * 4];
+        for y in 0..(bh as usize) {
+            let sy = (off_y as usize + y).min(1079);
+            let sx = (off_x as usize).min(1920usize.saturating_sub(bw as usize));
+            let row_w = (bw as usize).min(1920 - sx);
+            let src = &wp[(sy * 1920 + sx) * 4..(sy * 1920 + sx + row_w) * 4];
+            let dst = &mut out[y * (bw as usize) * 4..y * (bw as usize) * 4 + src.len()];
+            dst.copy_from_slice(src);
+        }
+        Some(out)
+    };
 
     let save_batch = |name: &str,
                       batch: &hyprlithic_ui::RenderBatchOwned,
                       composite_bg: bool|
      -> Result<(), String> {
-        let mut rgba = renderer.submit_scene_offscreen(batch)?;
+        let (off_x, off_y) = if batch.width >= 1920 && batch.height <= 600 {
+            (0u32, 0u32)
+        } else {
+            (
+                1920u32.saturating_sub(batch.width) / 2,
+                1080u32.saturating_sub(batch.height) / 2,
+            )
+        };
+        let bd_crop = crop_backdrop(batch.width, batch.height, off_x, off_y);
+        let bd_ref = bd_crop.as_deref().map(|b| (b, batch.width, batch.height));
+        let mut rgba = renderer.submit_scene_offscreen_with_backdrop(batch, bd_ref)?;
         let nonzero = rgba
             .chunks_exact(4)
             .filter(|px| px[0] > 0 || px[1] > 0 || px[2] > 0 || px[3] > 0)
             .count();
         if composite_bg {
-            composite_over_preview_backdrop(&mut rgba, batch.width, batch.height);
+            if let Some(ref bd) = bd_crop {
+                composite_over_rgba_backdrop(&mut rgba, batch.width, batch.height, bd, batch.width, batch.height);
+            } else {
+                composite_over_preview_backdrop(&mut rgba, batch.width, batch.height);
+            }
         }
         let path = out_dir.join(name);
         write_png_rgba(&path, batch.width, batch.height, &rgba, true, !composite_bg)
@@ -341,7 +406,7 @@ pub fn run_render_preview(out_dir: &Path) -> Result<(), String> {
         &bar_frame,
         &bar_theme,
         1920.0,
-        64.0,
+        70.0,
         1.0,
         false,
         &textures,
@@ -361,7 +426,7 @@ pub fn run_render_preview(out_dir: &Path) -> Result<(), String> {
         &di_frame,
         &bar_theme,
         1920.0,
-        64.0,
+        70.0,
         1.0,
         false,
         &textures,
@@ -491,6 +556,41 @@ pub fn run_render_preview(out_dir: &Path) -> Result<(), String> {
     );
     save_batch("background_widgets.png", &b10, false)?;
 
+    // Wave 2 previews (all 8 panels rendered on AMD Radeon 660M)
+    let mut w2 = Wave2Runtime::new();
+    w2.populate_preview_states();
+    let tier = GlassTier::LiquidLensFallback;
+    let w2_1 = w2_scene::sidebar_left_to_batch(&w2.sidebar_left, &bar_theme, 520.0, 720.0, 1.0, tier);
+    save_batch("sidebar_left.png", &w2_1, true)?;
+    let w2_2 = w2_scene::sidebar_right_to_batch(&w2.sidebar_right, &bar_theme, 480.0, 720.0, 1.0, tier);
+    save_batch("sidebar_right.png", &w2_2, true)?;
+    let w2_3 = w2_scene::overview_to_batch(&w2.overview, &bar_theme, 1280.0, 720.0, 1.0, tier);
+    save_batch("overview.png", &w2_3, true)?;
+    // Decode real wallpaper thumbnails into GPU textures for wallpaper_selector.png preview.
+    let mut wp_thumbs: HashMap<String, u32> = HashMap::new();
+    let wp_layout = w2.wallpaper_selector.build_layout(1280.0 - 168.0);
+    for cell in &wp_layout.cells {
+        if let Some(it) = w2.wallpaper_selector.local_items.iter().find(|i| i.path == cell.id || i.name == cell.label)
+            && let Some(rgba) = load_image_rgba_scaled(Path::new(&it.path), 280, 160)
+        {
+            let tid = renderer.create_texture_rgba(&rgba, 280, 160, 280 * 4, false);
+            if tid != 0 {
+                wp_thumbs.insert(cell.id.clone(), tid);
+                wp_thumbs.insert(cell.label.clone(), tid);
+            }
+        }
+    }
+    let w2_4 = w2_scene::wallpaper_selector_to_batch(&w2.wallpaper_selector, &bar_theme, 1280.0, 720.0, 1.0, tier, &wp_thumbs);
+    save_batch("wallpaper_selector.png", &w2_4, true)?;
+    let w2_5 = w2_scene::media_controls_to_batch(&w2.media_controls, &bar_theme, 560.0, 420.0, 1.0, tier);
+    save_batch("media_controls.png", &w2_5, true)?;
+    let w2_6 = w2_scene::equalizer_to_batch(&w2.equalizer, &bar_theme, 680.0, 400.0, 1.0, tier);
+    save_batch("equalizer.png", &w2_6, true)?;
+    let w2_7 = w2_scene::desktop_menu_to_batch(&w2.desktop_menu, &bar_theme, 1280.0, 720.0, 1.0, tier);
+    save_batch("desktop_menu.png", &w2_7, true)?;
+    let w2_8 = w2_scene::dropover_to_batch(&w2.dropover, &bar_theme, 1280.0, 720.0, 1.0, tier);
+    save_batch("dropover.png", &w2_8, true)?;
+
     Ok(())
 }
 
@@ -542,7 +642,9 @@ pub fn run_live_daemon(max_seconds: Option<u64>) -> Result<(), String> {
     bar_adapter::sync_power(&mut snap, &power);
     bg_rt.sync_power(&power, &cfg);
     bar_adapter::sync_datetime(&mut snap, &SvcDateTime::now(true));
+    bar_adapter::apply_time_format(&mut snap, &cfg);
     bar_adapter::sync_hypr(&mut snap, &wm);
+    bar_adapter::pad_workspaces_shown(&mut snap, cfg.bar.workspaces.shown.max(1) as usize);
     bar_adapter::sync_profile(&mut snap, &cfg);
 
     let bar_h = bar_theme.sizes.bar_height(bar_ctrl.config.corner_style) as u32;
@@ -1168,18 +1270,24 @@ pub fn dispatch_shortcut(
         ShortcutAction::OsdVolumeTrigger => {
             bg_rt.osd.trigger_at(crate::osd::OsIndicatorKind::Volume, Instant::now());
         }
-        other => match other.wave() {
-            Wave::Wave1 => {
-                eprintln!("[hyprlithic-shell] Wave 1 shortcut handled externally: {}", other.as_global_name());
+        other => {
+            let mut w2 = Wave2Runtime::new();
+            if w2.dispatch_shortcut(other, 1920.0, 1080.0) {
+                return;
             }
-            Wave::Wave2 | Wave::Wave3 => {
-                eprintln!(
-                    "[hyprlithic-shell] {:?} shortcut deferred: {}",
-                    other.wave(),
-                    other.as_global_name()
-                );
+            match other.wave() {
+                Wave::Wave1 => {
+                    eprintln!("[hyprlithic-shell] Wave 1 shortcut handled externally: {}", other.as_global_name());
+                }
+                Wave::Wave2 | Wave::Wave3 => {
+                    eprintln!(
+                        "[hyprlithic-shell] {:?} shortcut deferred: {}",
+                        other.wave(),
+                        other.as_global_name()
+                    );
+                }
             }
-        },
+        }
     }
 }
 

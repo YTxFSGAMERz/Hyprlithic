@@ -41,7 +41,7 @@ float shapeDist(vec2 p) {
     float hang = max(uHangs.x, uHangs.y);
     bool vert = uEdge > 1.5;
     float along = vert ? uSize.y : uSize.x;
-    float depth = (vert ? uSize.x : uSize.y) - hang;
+    float depth = max(1.0, (vert ? uSize.x : uSize.y) - hang);
 
     float u = vert ? q.y : q.x;
     float v = uEdge < 0.5 ? q.y : uEdge < 1.5 ? uSize.y - q.y : uEdge < 2.5 ? q.x : uSize.x - q.x;

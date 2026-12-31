@@ -10,6 +10,7 @@
 #include "wayland_layer.hpp"
 
 #include <cairo/cairo.h>
+#include <gdk-pixbuf/gdk-pixbuf.h>
 #include <pango/pangocairo.h>
 
 #include <algorithm>
@@ -500,9 +501,12 @@ int hyprlithic_renderer_draw_shader_offscreen(
     }
 }
 
-int hyprlithic_renderer_submit_scene_offscreen(
+static int submit_scene_offscreen_impl(
     HyprlithicRenderer* renderer,
     const HyprlithicSceneBatch* batch,
+    const uint8_t* backdrop_rgba,
+    uint32_t backdrop_w,
+    uint32_t backdrop_h,
     uint8_t* out_rgba,
     size_t out_cap
 ) {
@@ -531,18 +535,24 @@ int hyprlithic_renderer_submit_scene_offscreen(
         if (!ok) {
             renderer->last_error = "scene offscreen framebuffer incomplete";
         } else {
-            // Simple synthetic gradient backdrop for Tier 2 shader testing in headless mode.
-            std::vector<uint8_t> bd(needed);
-            for (uint32_t y = 0; y < ph; ++y) {
-                for (uint32_t x = 0; x < pw; ++x) {
-                    const size_t idx = (static_cast<size_t>(y) * pw + x) * 4u;
-                    bd[idx + 0] = static_cast<uint8_t>((x * 255u) / std::max<uint32_t>(1u, pw - 1u));
-                    bd[idx + 1] = static_cast<uint8_t>((y * 255u) / std::max<uint32_t>(1u, ph - 1u));
-                    bd[idx + 2] = 160u;
-                    bd[idx + 3] = 255u;
+            std::vector<uint8_t> bd;
+            hyprlithic::render::BackdropSource src{};
+            if (backdrop_rgba != nullptr && backdrop_w > 0 && backdrop_h > 0) {
+                src = hyprlithic::render::BackdropSource{ true, backdrop_w, backdrop_h, backdrop_rgba };
+            } else {
+                // Simple synthetic gradient backdrop fallback when no wallpaper is provided.
+                bd.resize(needed);
+                for (uint32_t y = 0; y < ph; ++y) {
+                    for (uint32_t x = 0; x < pw; ++x) {
+                        const size_t idx = (static_cast<size_t>(y) * pw + x) * 4u;
+                        bd[idx + 0] = static_cast<uint8_t>((x * 255u) / std::max<uint32_t>(1u, pw - 1u));
+                        bd[idx + 1] = static_cast<uint8_t>((y * 255u) / std::max<uint32_t>(1u, ph - 1u));
+                        bd[idx + 2] = 160u;
+                        bd[idx + 3] = 255u;
+                    }
                 }
+                src = hyprlithic::render::BackdropSource{ true, pw, ph, bd.data() };
             }
-            hyprlithic::render::BackdropSource src{ true, pw, ph, bd.data() };
             ok = renderer->scene.render_batch(*batch, renderer->glass.shaders(), renderer->textures,
                                               renderer->text_cache, src, false, pw, ph, scale,
                                               renderer->last_error);
@@ -564,6 +574,90 @@ int hyprlithic_renderer_submit_scene_offscreen(
         renderer->last_error = "unknown C++ exception";
         return 0;
     }
+}
+
+int hyprlithic_renderer_submit_scene_offscreen(
+    HyprlithicRenderer* renderer,
+    const HyprlithicSceneBatch* batch,
+    uint8_t* out_rgba,
+    size_t out_cap
+) {
+    return submit_scene_offscreen_impl(renderer, batch, nullptr, 0, 0, out_rgba, out_cap);
+}
+
+int hyprlithic_renderer_submit_scene_offscreen_with_backdrop(
+    HyprlithicRenderer* renderer,
+    const HyprlithicSceneBatch* batch,
+    const uint8_t* backdrop_rgba,
+    uint32_t backdrop_w,
+    uint32_t backdrop_h,
+    uint8_t* out_rgba,
+    size_t out_cap
+) {
+    return submit_scene_offscreen_impl(renderer, batch, backdrop_rgba, backdrop_w, backdrop_h, out_rgba, out_cap);
+}
+
+int hyprlithic_load_image_rgba_scaled(
+    const char* path,
+    uint32_t target_w,
+    uint32_t target_h,
+    uint8_t* out_rgba,
+    size_t out_cap
+) {
+    if (path == nullptr || out_rgba == nullptr || target_w == 0 || target_h == 0) return 0;
+    const size_t needed = static_cast<size_t>(target_w) * static_cast<size_t>(target_h) * 4u;
+    if (out_cap < needed) return 0;
+
+    GError* gerr = nullptr;
+    GdkPixbuf* raw = gdk_pixbuf_new_from_file(path, &gerr);
+    if (raw == nullptr) {
+        if (gerr != nullptr) g_error_free(gerr);
+        return 0;
+    }
+
+    const int src_w = gdk_pixbuf_get_width(raw);
+    const int src_h = gdk_pixbuf_get_height(raw);
+    if (src_w <= 0 || src_h <= 0) {
+        g_object_unref(raw);
+        return 0;
+    }
+
+    const double sx = static_cast<double>(target_w) / static_cast<double>(src_w);
+    const double sy = static_cast<double>(target_h) / static_cast<double>(src_h);
+    const double scale = std::max(sx, sy);
+    const int scaled_w = std::max(static_cast<int>(target_w), static_cast<int>(std::ceil(static_cast<double>(src_w) * scale)));
+    const int scaled_h = std::max(static_cast<int>(target_h), static_cast<int>(std::ceil(static_cast<double>(src_h) * scale)));
+
+    GdkPixbuf* scaled = gdk_pixbuf_scale_simple(raw, scaled_w, scaled_h, GDK_INTERP_BILINEAR);
+    g_object_unref(raw);
+    if (scaled == nullptr) return 0;
+
+    const int off_x = std::max(0, (scaled_w - static_cast<int>(target_w)) / 2);
+    const int off_y = std::max(0, (scaled_h - static_cast<int>(target_h)) / 2);
+    GdkPixbuf* cropped = gdk_pixbuf_new_subpixbuf(scaled, off_x, off_y, static_cast<int>(target_w), static_cast<int>(target_h));
+    if (cropped == nullptr) {
+        g_object_unref(scaled);
+        return 0;
+    }
+
+    const int rowstride = gdk_pixbuf_get_rowstride(cropped);
+    const int n_ch = gdk_pixbuf_get_n_channels(cropped);
+    const guchar* pixels = gdk_pixbuf_read_pixels(cropped);
+    for (uint32_t y = 0; y < target_h; ++y) {
+        const guchar* sr = pixels + static_cast<size_t>(y) * static_cast<size_t>(rowstride);
+        uint8_t* dr = out_rgba + static_cast<size_t>(y) * static_cast<size_t>(target_w) * 4u;
+        for (uint32_t x = 0; x < target_w; ++x) {
+            const guchar* p = sr + static_cast<size_t>(x) * static_cast<size_t>(n_ch);
+            dr[x * 4u + 0u] = p[0];
+            dr[x * 4u + 1u] = p[1];
+            dr[x * 4u + 2u] = p[2];
+            dr[x * 4u + 3u] = n_ch >= 4 ? p[3] : 255u;
+        }
+    }
+
+    g_object_unref(cropped);
+    g_object_unref(scaled);
+    return 1;
 }
 
 uint64_t hyprlithic_renderer_compute_scene_hash(const HyprlithicSceneBatch* batch) {

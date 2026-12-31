@@ -67,3 +67,20 @@ pub use weather::{
     WeatherConfig, WeatherData, WeatherProvider, fetch_weather, parse_open_meteo_json,
     parse_openweather_json,
 };
+
+pub mod w2_bluetooth;
+pub mod w2_booru;
+pub mod w2_cliphist;
+pub mod w2_easyeffects;
+pub mod w2_emojis;
+pub mod w2_football;
+pub mod w2_lyrics;
+pub mod w2_mpris;
+pub mod w2_network;
+pub mod w2_secrets;
+pub mod w2_songrec;
+pub mod w2_todo_notes;
+pub mod w2_translator;
+pub mod w2_vpn;
+pub mod w2_wallpapers;
+pub mod w2_webapps;

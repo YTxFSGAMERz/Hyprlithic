@@ -800,6 +800,22 @@ int hyprlithic_renderer_submit_scene_offscreen(
     uint8_t* out_rgba,
     size_t out_cap
 );
+int hyprlithic_renderer_submit_scene_offscreen_with_backdrop(
+    HyprlithicRenderer* renderer,
+    const HyprlithicSceneBatch* batch,
+    const uint8_t* backdrop_rgba,
+    uint32_t backdrop_w,
+    uint32_t backdrop_h,
+    uint8_t* out_rgba,
+    size_t out_cap
+);
+int hyprlithic_load_image_rgba_scaled(
+    const char* path,
+    uint32_t target_w,
+    uint32_t target_h,
+    uint8_t* out_rgba,
+    size_t out_cap
+);
 uint64_t hyprlithic_renderer_compute_scene_hash(const HyprlithicSceneBatch* batch);
 int hyprlithic_renderer_measure_text(
     const char* text,

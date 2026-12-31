@@ -81,8 +81,20 @@ pub fn active_bar_resources(cfg: &BarConfig, snap: &BarSnapshot) -> Vec<Resource
         ResourceEntrySpec { icon: "thermostat", label: "TMP", shown: r.always_show_cpu_temp, value: clamp01(s.cpu_temp_c / 100.0), warning_threshold: 100 },
         ResourceEntrySpec { icon: "hard_drive", label: "DSK", shown: r.always_show_disk, value: s.disk_ratio(), warning_threshold: 100 },
         ResourceEntrySpec { icon: "swap_horiz", label: "SWP", shown: r.always_show_swap, value: s.swap_ratio(), warning_threshold: r.swap_warning_threshold },
+        ResourceEntrySpec { icon: "developer_board", label: "iGP", shown: r.always_show_igpu, value: clamp01(s.igpu_usage), warning_threshold: 95 },
+        ResourceEntrySpec { icon: "sports_esports", label: "dGP", shown: r.always_show_dgpu, value: clamp01(s.dgpu_usage), warning_threshold: 95 },
+        ResourceEntrySpec { icon: "battery_full", label: "BAT", shown: r.always_show_battery, value: clamp01(snap.battery.percentage), warning_threshold: 100 },
+        ResourceEntrySpec { icon: "cloud_download", label: "NET", shown: r.always_show_network, value: clamp01(s.net_usage_ratio), warning_threshold: 100 },
     ];
     items.into_iter().filter(|it| it.shown).collect()
+}
+
+const RESOURCE_CHIP_GAP: f32 = 4.0;
+const RESOURCE_VALUE_GAP: f32 = 1.0;
+const RESOURCE_PAD_X: f32 = 4.0;
+
+pub fn resource_value_width(theme: &BarTheme) -> f32 {
+    (estimate_text_width("100", theme.fonts.small, 0.0) + 3.0).max(26.0)
 }
 
 pub fn measure_resources_width(cfg: &BarConfig, theme: &BarTheme, snap: &BarSnapshot) -> f32 {
@@ -94,12 +106,15 @@ pub fn measure_resources_width(cfg: &BarConfig, theme: &BarTheme, snap: &BarSnap
         ResourceStyle::Filled | ResourceStyle::Outline => 20.0,
         ResourceStyle::Text => 30.0,
     } + if cfg.resources.show_value {
-        2.0 + estimate_text_width("100", theme.fonts.small, 0.0)
+        RESOURCE_VALUE_GAP + resource_value_width(theme)
     } else {
         0.0
     };
     let left_extra = if cfg.resources.style == ResourceStyle::Text { 4.0 } else { 0.0 };
-    list.len() as f32 * item_w + (list.len() - 1) as f32 * 6.0 + 12.0 + left_extra
+    list.len() as f32 * item_w
+        + (list.len() - 1) as f32 * RESOURCE_CHIP_GAP
+        + RESOURCE_PAD_X * 2.0
+        + left_extra
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -115,9 +130,9 @@ pub fn emit_resources(
 ) {
     let list = active_bar_resources(cfg, snap);
     let left_extra = if cfg.resources.style == ResourceStyle::Text { 4.0 } else { 0.0 };
-    let mut x = rect.x + 6.0 + left_extra;
+    let mut x = rect.x + RESOURCE_PAD_X + left_extra;
     let val_w = if cfg.resources.show_value {
-        estimate_text_width("100", theme.fonts.small, 0.0)
+        resource_value_width(theme)
     } else {
         0.0
     };
@@ -135,18 +150,39 @@ pub fn emit_resources(
         match cfg.resources.style {
             ResourceStyle::Outline | ResourceStyle::Filled => {
                 let c = Vec2::new(x + 10.0, rect.center_y());
+                let ring_color = if warning {
+                    theme.col_error
+                } else if fg_overridden {
+                    fg
+                } else {
+                    match it.label {
+                        "iGP" => theme.col_tertiary,
+                        "dGP" => theme.col_primary,
+                        "BAT" => theme.col_success,
+                        _ => theme.col_primary,
+                    }
+                };
+                if cfg.resources.style == ResourceStyle::Filled {
+                    nodes.push(DrawNode::RoundedRect {
+                        rect: Rect::new(x + 0.5, rect.center_y() - 9.5, 19.0, 19.0),
+                        radii: Corners::all(9.5),
+                        fill: ring_color.with_alpha(0.18),
+                        border_width: 0.0,
+                        border_color: Rgba::TRANSPARENT,
+                    });
+                }
                 nodes.push(DrawNode::ProgressRing {
                     center: c,
                     diameter: 20.0,
                     line_width: theme.rounding.unsharpen,
                     value: it.value,
-                    fill: if warning { theme.col_error } else { fg },
-                    track: fg.with_alpha(0.2),
-                    filled_sector: cfg.resources.style == ResourceStyle::Filled,
+                    fill: ring_color,
+                    track: fg.with_alpha(0.22),
+                    filled_sector: false,
                 });
                 nodes.push(DrawNode::Icon {
                     rect: Rect::new(x + 2.0, rect.center_y() - 8.0, 16.0, 16.0),
-                    spec: IconSpec::new(it.icon, theme.fonts.normal, 1.0, fg),
+                    spec: IconSpec::new(it.icon, theme.fonts.normal, 1.0, if warning { theme.col_error } else { fg }),
                 });
                 x += 20.0;
             }
@@ -170,7 +206,7 @@ pub fn emit_resources(
             }
         }
         if cfg.resources.show_value {
-            x += 2.0;
+            x += RESOURCE_VALUE_GAP;
             nodes.push(DrawNode::Text {
                 rect: Rect::new(x, rect.y, val_w, rect.h),
                 text: format!("{}", (it.value * 100.0).round() as i32),
@@ -184,7 +220,7 @@ pub fn emit_resources(
             });
             x += val_w;
         }
-        x += 6.0;
+        x += RESOURCE_CHIP_GAP;
     }
 
     hits.push(HitRegion { rect, target: HitTarget::ResourcesWidget, z: 4 });
@@ -503,13 +539,49 @@ pub fn emit_system_icons(
     crate::bar::widgets_core::emit_notification_unread_count(Rect::new(x, rect.y, 22.0, rect.h), cfg, theme, snap, fg, nodes);
 }
 
+pub const TRAY_TEXTURE_SOURCE_PREFIX: &str = "tex:";
+
+pub fn format_texture_source(texture_id: u32) -> String {
+    format!("{TRAY_TEXTURE_SOURCE_PREFIX}{texture_id}")
+}
+
+pub fn parse_texture_id_source(source: &str) -> Option<u32> {
+    let id = source
+        .strip_prefix(TRAY_TEXTURE_SOURCE_PREFIX)?
+        .parse::<u32>()
+        .ok()?;
+    (id != 0).then_some(id)
+}
+
 pub fn is_resolved_image_source(source: &str) -> bool {
     let trimmed = source.trim();
     if trimmed.is_empty() {
         return false;
     }
+    if parse_texture_id_source(trimmed).is_some() {
+        return true;
+    }
     let path = trimmed.strip_prefix("file://").unwrap_or(trimmed);
     path.starts_with('/') && std::path::Path::new(path).is_file()
+}
+
+/// Returns `true` when an icon name/path identifies a monochrome symbolic icon (e.g. `*-symbolic.svg`).
+pub fn is_symbolic_icon_name(source: &str) -> bool {
+    let trimmed = source.trim().to_ascii_lowercase();
+    let stem = trimmed
+        .strip_suffix(".svgz")
+        .or_else(|| trimmed.strip_suffix(".svg"))
+        .or_else(|| trimmed.strip_suffix(".png"))
+        .unwrap_or(&trimmed);
+    stem.ends_with("-symbolic")
+}
+
+/// Whether a tray item should be tinted with foreground ink (`DrawNode::Image { tint: Some(fg) }`).
+pub fn should_tint_tray_icon(
+    item: &crate::bar::snapshot::TrayItemSnapshot,
+    monochrome: bool,
+) -> bool {
+    monochrome || is_symbolic_icon_name(&item.icon)
 }
 
 pub fn emit_systray_icon(
@@ -520,13 +592,25 @@ pub fn emit_systray_icon(
     fg: Rgba,
     nodes: &mut Vec<DrawNode>,
 ) {
-    if is_resolved_image_source(&item.icon) {
+    // Emit `tint: Some(fg)` on monochrome or `-symbolic` tray icons so dark SVGs (e.g. Telegram)
+    // render in `col_on_layer1` on dark glass.
+    let apply_tint = should_tint_tray_icon(item, monochrome);
+    let tint = apply_tint.then_some(fg);
+    if let Some(tid) = item.texture_id.filter(|&id| id != 0) {
+        nodes.push(DrawNode::Image {
+            rect,
+            source: format_texture_source(tid),
+            radii: Corners::ZERO,
+            monochrome: apply_tint,
+            tint,
+        });
+    } else if is_resolved_image_source(&item.icon) {
         nodes.push(DrawNode::Image {
             rect,
             source: item.icon.clone(),
             radii: Corners::ZERO,
-            monochrome,
-            tint: if monochrome { Some(fg) } else { None },
+            monochrome: apply_tint,
+            tint,
         });
     } else {
         let mono_src = if !item.title.trim().is_empty() {

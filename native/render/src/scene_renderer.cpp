@@ -488,6 +488,14 @@ bool SceneRenderer::render_batch(const HyprlithicSceneBatch& batch,
                         scaled_p.opacity *= eff_op;
                         scaled_p.width = static_cast<float>(gl_w);
                         scaled_p.height = static_cast<float>(gl_h);
+                        for (int k = 0; k < 4; ++k) scaled_p.radii[k] *= eff_scale;
+                        for (int k = 0; k < 2; ++k) {
+                            scaled_p.flares[k] *= eff_scale;
+                            scaled_p.hangs[k] *= eff_scale;
+                        }
+                        scaled_p.rim_width *= eff_scale;
+                        scaled_p.pull *= eff_scale;
+                        scaled_p.haze *= eff_scale;
                         const GLuint prog = shaders.program_for_id(
                             gr.use_frosted_edge != 0 ? HYPRLITHIC_SHADER_FROSTED_EDGE
                                                      : HYPRLITHIC_SHADER_LIQUID_LENS);

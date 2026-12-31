@@ -373,12 +373,36 @@ pub struct TrayMenuNode {
     pub children: Vec<TrayMenuNode>,
 }
 
+/// Straight RGBA8 bitmap decoded from SNI `IconPixmap` awaiting GPU texture upload.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayIconRgba {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+impl TrayIconRgba {
+    pub fn is_valid(&self) -> bool {
+        if self.width == 0 || self.height == 0 {
+            return false;
+        }
+        (self.width as usize)
+            .checked_mul(self.height as usize)
+            .and_then(|px| px.checked_mul(4))
+            == Some(self.rgba.len())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TrayItemSnapshot {
     pub id: String,
     pub title: String,
     pub tooltip: String,
     pub icon: String,
+    /// Optional straight RGBA8 icon bitmap from SNI `IconPixmap`.
+    pub icon_rgba: Option<TrayIconRgba>,
+    /// Uploaded GL texture handle (e.g. from `TextureStore`) when ready.
+    pub texture_id: Option<u32>,
     pub pinned: bool,
     pub menu: Vec<TrayMenuNode>,
 }

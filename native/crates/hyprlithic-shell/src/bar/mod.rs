@@ -42,7 +42,8 @@ pub use popups::{
 pub use shell_layout::{
     BarAutoHideState, BarGroupStyle, BarGroupStyleEditorState, BarLayer, BarSectionLayout,
     BarSurfaceSpec, STYLE_EDITOR_COLORS, TabPlacement, compute_bar_group_style, compute_bar_layout,
-    compute_exclusive_zone, filter_layout, group_spacing, mirrored_for_index, section_side_margin,
+    compute_exclusive_zone, expand_rect_for_fillets, filter_layout, group_spacing,
+    mirrored_for_index, section_side_margin,
     select_glass_tier,
 };
 pub use snapshot::{
@@ -51,7 +52,8 @@ pub use snapshot::{
     DateTimeSnapshot, HyprSnapshot, LiveWallpaperSnapshot, MediaSnapshot, NetworkSnapshot,
     NotificationItem, NotificationSnapshot, OsdIndicatorType, PeripheralBatteryDevice,
     PowerProfile, ProfileSnapshot, ResourcesSnapshot, TimerKind, TimerSnapshot, TodoItem,
-    TrayItemSnapshot, TrayMenuNode, TrayToggleType, UpdatesSnapshot, WeatherSnapshot,
+    TrayIconRgba, TrayItemSnapshot, TrayMenuNode, TrayToggleType, UpdatesSnapshot,
+    WeatherSnapshot,
     WorkspaceEntry,
 };
 pub use tooltip_morph::{
@@ -67,7 +69,11 @@ pub use types::{
     format_rate, format_tokens,
 };
 pub use widgets_core::WorkspacesState;
-pub use widgets_status::NetworkSpeedSampler;
+pub use widgets_status::{
+    NetworkSpeedSampler, TRAY_TEXTURE_SOURCE_PREFIX, format_texture_source,
+    is_resolved_image_source, is_symbolic_icon_name, measure_resources_width,
+    parse_texture_id_source, resource_value_width, should_tint_tray_icon,
+};
 
 /// Rendered output for a single monitor's bar + optional active popup + standalone overlays.
 #[derive(Debug, Clone, PartialEq)]
