@@ -26,7 +26,7 @@ Item {
     MouseArea {
         anchors.fill: parent
         onPressed: {
-            GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen;
+            GlobalStates.toggleState("sidebarRightOpen");
         }
     }
 
@@ -110,7 +110,7 @@ Item {
                         }
                     }
                     onPressed: mouse => {
-                        GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen;
+                        GlobalStates.toggleState("sidebarRightOpen");
                     }
                 }
             }

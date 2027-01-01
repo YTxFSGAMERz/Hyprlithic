@@ -168,13 +168,13 @@ Item {
             id: keyboardM3
             UtilButton {
                 iconText: "keyboard"
-                onClicked: GlobalStates.oskOpen = !GlobalStates.oskOpen
+                onClicked: GlobalStates.toggleState("oskOpen")
             }
         }
         Component {
             id: legacyKeyboard
             CircleUtilButton {
-                onClicked: GlobalStates.oskOpen = !GlobalStates.oskOpen
+                onClicked: GlobalStates.toggleState("oskOpen")
                 MaterialSymbol {
                     horizontalAlignment: Qt.AlignHCenter
                     fill: 0; text: "keyboard"
@@ -193,13 +193,13 @@ Item {
             id: wallpaperM3
             UtilButton {
                 iconText: "imagesmode"
-                onClicked: GlobalStates.wallpaperSelectorOpen = !GlobalStates.wallpaperSelectorOpen
+                onClicked: GlobalStates.toggleState("wallpaperSelectorOpen")
             }
         }
         Component {
             id: legacyWallpaper
             CircleUtilButton {
-                onClicked: GlobalStates.wallpaperSelectorOpen = !GlobalStates.wallpaperSelectorOpen
+                onClicked: GlobalStates.toggleState("wallpaperSelectorOpen")
                 MaterialSymbol {
                     horizontalAlignment: Qt.AlignHCenter
                     fill: 0; text: "imagesmode"

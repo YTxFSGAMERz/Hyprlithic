@@ -21,7 +21,7 @@ RippleButton {
     colRipple: isMaterial ? Appearance.colors.colPrimaryActive : Appearance.colors.colLayer1Active
 
     onPressed: {
-        GlobalStates.sessionOpen = !GlobalStates.sessionOpen
+        GlobalStates.toggleState("sessionOpen")
     }
 
     MaterialSymbol {

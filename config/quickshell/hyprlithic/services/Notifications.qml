@@ -155,41 +155,46 @@ Singleton {
     signal discardAll();
     signal timeout(id: var);
 
-	NotificationServer {
-        id: notifServer
-        // actionIconsSupported: true
-        actionsSupported: true
-        bodyHyperlinksSupported: true
-        bodyImagesSupported: true
-        bodyMarkupSupported: true
-        bodySupported: true
-        imageSupported: true
-        keepOnReload: false
-        persistenceSupported: true
+    readonly property bool isServerOwner: Quickshell.env("QS_ENABLE_NOTIFICATIONS") !== "0"
+    property var notifServer: null
 
-        onNotification: (notification) => {
-            notification.tracked = true
-            const newNotifObject = notifComponent.createObject(root, {
-                "notificationId": notification.id + root.idOffset,
-                "notification": notification,
-                "time": Date.now(),
-            });
-			root.list = [...root.list, newNotifObject];
+    Component {
+        id: notifServerComponent
+        NotificationServer {
+            // actionIconsSupported: true
+            actionsSupported: true
+            bodyHyperlinksSupported: true
+            bodyImagesSupported: true
+            bodyMarkupSupported: true
+            bodySupported: true
+            imageSupported: true
+            keepOnReload: false
+            persistenceSupported: true
 
-            // Popup
-            if (!root.popupInhibited) {
-                newNotifObject.popup = true;
-                if (notification.expireTimeout != 0) {
-                    newNotifObject.timer = notifTimerComponent.createObject(root, {
-                        "notificationId": newNotifObject.notificationId,
-                        "interval": notification.expireTimeout < 0 ? (Config?.options.notifications.timeout ?? 7000) : notification.expireTimeout,
-                    });
+            onNotification: (notification) => {
+                notification.tracked = true
+                const newNotifObject = notifComponent.createObject(root, {
+                    "notificationId": notification.id + root.idOffset,
+                    "notification": notification,
+                    "time": Date.now(),
+                });
+                root.list = [...root.list, newNotifObject];
+
+                // Popup
+                if (!root.popupInhibited) {
+                    newNotifObject.popup = true;
+                    if (notification.expireTimeout != 0) {
+                        newNotifObject.timer = notifTimerComponent.createObject(root, {
+                            "notificationId": newNotifObject.notificationId,
+                            "interval": notification.expireTimeout < 0 ? (Config?.options.notifications.timeout ?? 7000) : notification.expireTimeout,
+                        });
+                    }
+                    root.unread++;
                 }
-                root.unread++;
+                root.notify(newNotifObject);
+                // console.log(notifToString(newNotifObject));
+                root.scheduleSave();
             }
-            root.notify(newNotifObject);
-            // console.log(notifToString(newNotifObject));
-            root.scheduleSave();
         }
     }
 
@@ -428,6 +433,9 @@ Singleton {
     }
 
     Component.onCompleted: {
+        if (root.isServerOwner) {
+            root.notifServer = notifServerComponent.createObject(root);
+        }
         refresh()
     }
 

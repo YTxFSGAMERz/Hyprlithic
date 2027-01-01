@@ -124,8 +124,40 @@ Singleton {
         { displayName: Translation.tr("Equalizer"),           value: "equalizerOpen" }
     ]
 
+    readonly property bool splitMode: Quickshell.env("QS_SPLIT_MODE") === "1"
+    readonly property string qsRole: Quickshell.env("QS_ROLE") ?? ""
+
+    Process {
+        id: ipcCaller
+    }
+
+    function remoteCall(target, method) {
+        if (!target || !method) return;
+        const ipcBin = `${Quickshell.env("HOME")}/.local/bin/hyprlithic-ipc`;
+        ipcCaller.exec([ipcBin, target, method]);
+    }
+
+    readonly property var _remoteToggleMap: ({
+        sidebarLeftOpen: { role: "panels", target: "sidebarLeft", method: "toggle" },
+        sidebarRightOpen: { role: "panels", target: "sidebarRight", method: "toggle" },
+        overviewOpen: { role: "panels", target: "search", method: "toggle" },
+        settingsOpen: { role: "panels", target: "settings", method: "toggle" },
+        oskOpen: { role: "panels", target: "osk", method: "toggle" },
+        overlayOpen: { role: "panels", target: "overlay", method: "toggle" },
+        screenTranslatorOpen: { role: "panels", target: "screenTranslator", method: "toggle" },
+        mediaControlsOpen: { role: "notify", target: "mediaControls", method: "toggle" },
+        sessionOpen: { role: "security", target: "session", method: "toggle" },
+        wallpaperSelectorOpen: { role: "background", target: "wallpaperSelector", method: "toggle" },
+        barOpen: { role: "bar", target: "bar", method: "toggle" }
+    })
+
     function toggleState(name) {
         if (!name || name === "none") return;
+        const route = root._remoteToggleMap[name];
+        if (root.splitMode && route && root.qsRole !== route.role) {
+            root.remoteCall(route.target, route.method);
+            return;
+        }
         root[name] = !root[name];
     }
     
@@ -151,25 +183,48 @@ Singleton {
         barRefreshTimer.restart()
     }
 
-    CompositorGlobalShortcut {
-        name: "workspaceNumber"
-        description: "Hold to show workspace numbers, release to show icons"
-        onPressed: { root.superDown = true }
-        onReleased: { root.superDown = false }
-    }
+    property var _workspaceNumberShortcut: null
+    property var _backgroundIpc: null
+    property var _centeredWallpaperShortcut: null
 
-    IpcHandler {
-        target: "background"
-        function toggleCenteredWallpaper(): void {
-            Config.options.background.centeredWallpaper = !Config.options.background.centeredWallpaper
+    Component {
+        id: workspaceNumberShortcutComponent
+        CompositorGlobalShortcut {
+            name: "workspaceNumber"
+            description: "Hold to show workspace numbers, release to show icons"
+            onPressed: { root.superDown = true }
+            onReleased: { root.superDown = false }
         }
     }
 
-     CompositorGlobalShortcut {
-        name: "centeredWallpaperToggle"
-        description: "Toggles centered wallpaper"
-        onPressed: {
-            Config.options.background.centeredWallpaper = !Config.options.background.centeredWallpaper
+    Component {
+        id: backgroundIpcComponent
+        IpcHandler {
+            target: "background"
+            function toggleCenteredWallpaper(): void {
+                Config.options.background.centeredWallpaper = !Config.options.background.centeredWallpaper
+            }
+        }
+    }
+
+    Component {
+        id: centeredWallpaperShortcutComponent
+        CompositorGlobalShortcut {
+            name: "centeredWallpaperToggle"
+            description: "Toggles centered wallpaper"
+            onPressed: {
+                Config.options.background.centeredWallpaper = !Config.options.background.centeredWallpaper
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        if (!root.splitMode || root.qsRole === "bar") {
+            root._workspaceNumberShortcut = workspaceNumberShortcutComponent.createObject(root);
+        }
+        if (!root.splitMode || root.qsRole === "background") {
+            root._backgroundIpc = backgroundIpcComponent.createObject(root);
+            root._centeredWallpaperShortcut = centeredWallpaperShortcutComponent.createObject(root);
         }
     }
 }

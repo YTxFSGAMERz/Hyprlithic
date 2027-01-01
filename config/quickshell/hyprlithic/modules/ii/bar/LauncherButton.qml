@@ -25,7 +25,7 @@ RippleButton {
     toggled: GlobalStates.overviewOpen
 
     onPressed: {
-        GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
+        GlobalStates.toggleState("overviewOpen");
     }
 
     MaterialSymbol {
