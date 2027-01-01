@@ -6,7 +6,7 @@ end
 
 local qsScripts = "$HOME/.config/quickshell/$qsConfig/scripts"
 local hyprScripts = "$HOME/.config/hypr/hyprland/scripts"
-local qsIpcCall = "qs -c $qsConfig ipc call"
+local qsIpcCall = "$HOME/.local/bin/hyprlithic-ipc"
 local qsIsAlive = qsIpcCall .. " TEST_ALIVE"
 
 local searchToggle = hl.dsp.exec_cmd(qsIpcCall .. " search toggle || pkill fuzzel || fuzzel")
@@ -53,7 +53,7 @@ hl.bind("CTRL + SUPER + ALT + T", hl.dsp.global("quickshell:wallpaperSelectorRan
 hl.bind("CTRL + SUPER + SHIFT + D", hl.dsp.global("quickshell:toggleLightDark"),
     { description = "Shell: Toggle light/dark mode" })
 hl.bind("CTRL + SUPER + T", hl.dsp.exec_cmd(qsIsAlive .. " || " .. qsScripts .. "/colors/switchwall.sh"))
-hl.bind("CTRL + SUPER + R", hl.dsp.exec_cmd("(systemctl --user reset-failed hyprlithic-shell.service 2>/dev/null; systemctl --user restart hyprlithic-shell.service) || (killall ydotool qs quickshell; qs -c $qsConfig &)"),
+hl.bind("CTRL + SUPER + R", hl.dsp.exec_cmd("(systemctl --user is-enabled --quiet hyprlithic-shell.target 2>/dev/null && systemctl --user reset-failed hyprlithic-qs-*.service 2>/dev/null && systemctl --user restart hyprlithic-shell.target) || (systemctl --user reset-failed hyprlithic-shell.service 2>/dev/null; systemctl --user restart hyprlithic-shell.service) || (killall ydotool qs quickshell; qs -c $qsConfig &)"),
     { description = "Shell: Restart widgets" })
 hl.bind("CTRL + SUPER + P", hl.dsp.global("quickshell:panelFamilyCycle"), { description = "Shell: Cycle panel family" })
 

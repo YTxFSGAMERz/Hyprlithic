@@ -7,9 +7,10 @@ import Quickshell.Services.Polkit
 
 Singleton {
     id: root
-    property alias agent: polkitAgent
-    property alias active: polkitAgent.isActive
-    property alias flow: polkitAgent.flow
+    readonly property bool isAgentOwner: Quickshell.env("QS_ENABLE_POLKIT") !== "0"
+    property var agent: null
+    readonly property bool active: root.agent?.isActive ?? false
+    readonly property var flow: root.agent?.flow ?? null
     property bool interactionAvailable: false
     property string cleanMessage: {
         if (!root.flow) return "";
@@ -25,11 +26,11 @@ Singleton {
     }
 
     function cancel() {
-        root.flow.cancelAuthenticationRequest()
+        root.flow?.cancelAuthenticationRequest()
     }
 
     function submit(string) {
-        root.flow.submit(string)
+        root.flow?.submit(string)
         root.interactionAvailable = false
     }
 
@@ -40,10 +41,18 @@ Singleton {
         }
     }
 
-    PolkitAgent {
-        id: polkitAgent
-        onAuthenticationRequestStarted: {
-            root.interactionAvailable = true;
+    Component {
+        id: polkitAgentComponent
+        PolkitAgent {
+            onAuthenticationRequestStarted: {
+                root.interactionAvailable = true;
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        if (root.isAgentOwner) {
+            root.agent = polkitAgentComponent.createObject(root);
         }
     }
 }

@@ -67,7 +67,7 @@ ButtonMouseArea {
     }
     onClicked: mouse => {
         if (mouse.button == Qt.RightButton)
-            GlobalStates.overviewOpen = !GlobalStates.overviewOpen;
+            GlobalStates.toggleState("overviewOpen");
     }
     onPressAndHold: mouse => {
         if (mouse.button == Qt.RightButton)

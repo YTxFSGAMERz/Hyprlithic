@@ -120,7 +120,7 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: GlobalStates.sidebarRightOpen = !GlobalStates.sidebarRightOpen
+                        onClicked: GlobalStates.toggleState("sidebarRightOpen")
                     }
                 }
             }
