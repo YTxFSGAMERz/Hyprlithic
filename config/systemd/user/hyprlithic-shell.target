@@ -1,0 +1,8 @@
+[Unit]
+Description=Hyprlithic Split Quickshell Services
+Wants=hyprlithic-dock.service hyprlithic-qs-bar.service hyprlithic-qs-background.service hyprlithic-qs-security.service hyprlithic-qs-notify.service hyprlithic-qs-panels.service
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Install]
+WantedBy=graphical-session.target

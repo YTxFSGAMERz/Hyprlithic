@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Route Quickshell IPC calls to the owning split qs instance.
+# Falls back to monolithic `qs -c hyprlithic` if hyprlithic-shell.service is active.
+
+if [ "$#" -lt 1 ]; then
+    echo "Usage: hyprlithic-ipc <target> [method] [args...]" >&2
+    exit 2
+fi
+
+target="$1"
+qs_config="${qsConfig:-hyprlithic}"
+shells_dir="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/${qs_config}"
+
+# Monolithic fallback
+if systemctl --user is-active --quiet hyprlithic-shell.service 2>/dev/null; then
+    exec qs -c "$qs_config" ipc call "$@"
+fi
+
+# Health check across split mode: succeed if at least one split service is active
+if [ "$target" = "TEST_ALIVE" ]; then
+    for unit in bar background security notify panels; do
+        if systemctl --user is-active --quiet "hyprlithic-qs-${unit}.service" 2>/dev/null; then
+            exit 0
+        fi
+    done
+    exit 1
+fi
+
+case "$target" in
+    bar)
+        entry="${shells_dir}/bar.qml"
+        ;;
+    background|desktopMenu|wallpaperSelector|wallpapers)
+        entry="${shells_dir}/background.qml"
+        ;;
+    lock|session)
+        entry="${shells_dir}/security.qml"
+        ;;
+    osdVolume|mediaControls|brightness|mpris)
+        entry="${shells_dir}/notify.qml"
+        ;;
+    sidebarLeft|sidebarRight|search|overlay|settings|osk|region|screenTranslator|cliphistService)
+        entry="${shells_dir}/panels.qml"
+        ;;
+    *)
+        # Unknown target: try monolithic config name if running
+        exec qs -c "$qs_config" ipc call "$@"
+        ;;
+esac
+
+exec qs ipc -p "$entry" call "$@"
