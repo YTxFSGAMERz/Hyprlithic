@@ -594,7 +594,7 @@ pub struct ZonesConfig {
 impl Default for ZonesConfig {
     fn default() -> Self {
         Self {
-            show_recents: true,
+            show_recents: false,
             max_recents: 3,
             running_only: false,
         }

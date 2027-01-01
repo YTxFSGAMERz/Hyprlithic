@@ -405,7 +405,7 @@ mod tests {
         assert!(cfg.appearance.show_indicators);
         assert!(cfg.appearance.dim_minimized);
         assert!(cfg.animations.launch_bounce);
-        assert!(cfg.zones.show_recents);
+        assert!(!cfg.zones.show_recents);
         assert_eq!(cfg.zones.max_recents, 3);
         assert!(!cfg.zones.running_only);
         assert_eq!(cfg.minimize.effect, MinimizeEffect::Genie);
