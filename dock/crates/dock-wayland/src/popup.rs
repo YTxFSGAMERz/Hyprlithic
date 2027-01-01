@@ -13,6 +13,7 @@ use wayland_client::QueueHandle;
 pub enum PopupRowAction {
     None,
     FocusWindow(String),
+    CloseWindow(String),
     ToggleKeepInDock(String),
     ToggleOpenAtLogin(String),
     ShowInFiles(String),

@@ -174,11 +174,24 @@ pub struct HyprClientInfo {
     pub mapped: bool,
     pub hidden: bool,
     pub floating: bool,
+    /// Window top-left position `[x, y]` in Hyprland logical layout coordinates.
+    pub at: [i32; 2],
+    /// Window dimensions `[w, h]` in Hyprland logical layout coordinates.
+    pub size: [i32; 2],
     /// Hyprland fullscreen mode (`0` = none, `1` = maximized, `2` = fullscreen, `3` = both).
     pub fullscreen: u8,
 }
 
 impl HyprClientInfo {
+    /// Returns `Some((x, y, w, h))` suitable for `grim -g` when the window has positive dimensions.
+    pub fn capture_geometry(&self) -> Option<(i32, i32, i32, i32)> {
+        if self.size[0] > 0 && self.size[1] > 0 {
+            Some((self.at[0], self.at[1], self.size[0], self.size[1]))
+        } else {
+            None
+        }
+    }
+
     /// Returns `true` if the window is on `special:minimized`.
     pub fn is_minimized(&self) -> bool {
         self.workspace_name == MINIMIZED_WORKSPACE
@@ -230,6 +243,10 @@ struct RawHyprClient {
     hidden: bool,
     #[serde(default)]
     floating: bool,
+    #[serde(default)]
+    at: [i32; 2],
+    #[serde(default)]
+    size: [i32; 2],
     #[serde(default, deserialize_with = "deserialize_fullscreen")]
     fullscreen: u8,
 }
@@ -248,6 +265,8 @@ impl From<RawHyprClient> for HyprClientInfo {
             mapped: raw.mapped,
             hidden: raw.hidden,
             floating: raw.floating,
+            at: raw.at,
+            size: raw.size,
             fullscreen: raw.fullscreen,
         }
     }
@@ -872,6 +891,8 @@ impl WindowTracker {
                             mapped: true,
                             hidden: false,
                             floating: false,
+                            at: [0, 0],
+                            size: [0, 0],
                             fullscreen: 0,
                         },
                     );
@@ -1087,6 +1108,8 @@ mod tests {
             "hidden": false,
             "workspace": { "id": -98, "name": "special:minimized" },
             "floating": true,
+            "at": [120, 80],
+            "size": [1024, 768],
             "monitor": 0,
             "class": "firefox",
             "title": "Docs, Guides, and Notes",
@@ -1185,7 +1208,9 @@ mod tests {
         assert_eq!(clients[0].monitor_id, 0);
         assert_eq!(clients[0].pid, 7905);
         assert!(!clients[0].is_minimized());
+        assert_eq!(clients[0].capture_geometry(), None);
         assert!(clients[1].is_minimized());
+        assert_eq!(clients[1].capture_geometry(), Some((120, 80, 1024, 768)));
         assert!(clients[1].floating);
         assert!(clients[1].is_fullscreen());
         assert!(clients[1].is_true_fullscreen());

@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Capture a thumbnail of the currently active Hyprland window (if grim is available)
+# and stash it in special:minimized for the Hyprlithic dock.
+#
+# Usage in Hyprland config:
+#   bind = SUPER, M, exec, hyprlithic-minimize
+#
+# Alternative (preferred when hyprlithic-dock is running):
+#   bind = SUPER, M, exec, hyprlithic-dock ctl minimize-active
+
+win_json="$(hyprctl activewindow -j 2>/dev/null || true)"
+if [[ -z "${win_json}" || "${win_json}" == "{}" ]]; then
+    exit 0
+fi
+
+addr="$(printf '%s' "${win_json}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("address",""))' 2>/dev/null || true)"
+if [[ -z "${addr}" ]]; then
+    exit 0
+fi
+
+stem="${addr#0x}"
+stem="${stem#0X}"
+stem="$(printf '%s' "${stem}" | tr '[:upper:]' '[:lower:]' | tr -cd '0-9a-f')"
+
+if command -v grim >/dev/null 2>&1 && [[ -n "${stem}" ]]; then
+    geom="$(printf '%s' "${win_json}" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+at = d.get("at") or [0, 0]
+sz = d.get("size") or [0, 0]
+if len(at) == 2 and len(sz) == 2 and sz[0] > 0 and sz[1] > 0:
+    print(f"{int(at[0])},{int(at[1])} {int(sz[0])}x{int(sz[1])}")
+' 2>/dev/null || true)"
+    if [[ -n "${geom}" ]]; then
+        runtime_dir="${XDG_RUNTIME_DIR:-/tmp/hyprlithic-dock-$(id -u)}"
+        thumb_dir="${runtime_dir}/hyprlithic-dock/thumbs"
+        mkdir -p "${thumb_dir}"
+        chmod 700 "${thumb_dir}" 2>/dev/null || true
+        tmp="${thumb_dir}/.${stem}.$$.tmp.png"
+        dest="${thumb_dir}/${stem}.png"
+        if grim -g "${geom}" -t png "${tmp}" 2>/dev/null; then
+            mv -f "${tmp}" "${dest}"
+        else
+            rm -f "${tmp}"
+        fi
+    fi
+fi
+
+exec hyprctl dispatch movetoworkspacesilent "special:minimized,address:${addr}"

@@ -5,6 +5,7 @@ pub mod glass_tier;
 pub mod icons;
 pub mod popup;
 pub mod spring;
+pub mod thumbnails;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io;
@@ -65,11 +66,13 @@ use crate::capture::PreviewCaptureCaps;
 use crate::dnd::parse_uri_list;
 pub use crate::geometry::{DockEdge, RectI32, SurfaceLayout, round_scaled_px};
 use crate::glass_tier::GlassTier;
-use crate::icons::{
-    generate_minimized_icon_rgba8, generate_stack_icon_rgba8, generate_trash_icon_rgba8,
-};
+use crate::icons::{generate_stack_icon_rgba8, generate_trash_icon_rgba8};
 use crate::popup::{PopupRow, PopupRowAction, ShmPopupBuffer, build_tooltip_spec, layout_menu_rows};
 use crate::spring::CriticallyDampedSpring;
+use crate::thumbnails::{
+    capture_window_thumbnail, composite_minimized_tile_rgba8, load_thumbnail_rgba8,
+    remove_thumbnail,
+};
 
 const MAX_ATLAS_SLOTS: usize = 64;
 const DIVIDER_EXTRA_GAP: f32 = 12.0;
@@ -78,6 +81,7 @@ const DRAG_OFF_REMOVE_PX: f64 = 80.0;
 const POOF_DURATION_SECS: f32 = 0.42;
 const BTN_LEFT: u32 = 272;
 const BTN_RIGHT: u32 = 273;
+const BTN_MIDDLE: u32 = 274;
 const DEFAULT_TINT_RGB: [f32; 3] = [0.35, 0.62, 1.0];
 const DEFAULT_PINNED_CANDIDATES: &[&str] = &[
     "org.gnome.Nautilus",
@@ -475,6 +479,8 @@ struct DockState {
     tile_pods: Vec<RenderTilePod>,
     recent_closed: Vec<(String, String, Option<DesktopEntry>)>,
     minimized_order: Vec<String>,
+    thumb_generations: HashMap<String, u64>,
+    next_thumb_gen: u64,
     last_written_rects: Vec<(String, i32, i32, i32, i32)>,
 
     pressed_slot: Option<usize>,
@@ -618,6 +624,8 @@ impl DockState {
             tile_pods: Vec::with_capacity(24),
             recent_closed: Vec::new(),
             minimized_order: Vec::new(),
+            thumb_generations: HashMap::new(),
+            next_thumb_gen: 1,
             last_written_rects: Vec::new(),
             pressed_slot: None,
             hovered_slot: None,
@@ -878,7 +886,8 @@ impl DockState {
 
         let mut live_by_key: HashMap<String, LiveAgg> = HashMap::new();
         let mut live_order: Vec<String> = Vec::new();
-        let mut minimized_tiles: Vec<HyprClientInfo> = Vec::new();
+        let mut minimized_tiles: Vec<(HyprClientInfo, Option<DesktopEntry>)> = Vec::new();
+        let mut active_minimized_addrs: HashSet<String> = HashSet::new();
 
         for c in &live_clients {
             if !c.mapped {
@@ -896,7 +905,7 @@ impl DockState {
                 }
             });
             if agg.entry.is_none() && entry.is_some() {
-                agg.entry = entry;
+                agg.entry = entry.clone();
             }
             if is_focused {
                 agg.focused = true;
@@ -906,16 +915,29 @@ impl DockState {
             }
             if c.is_minimized() {
                 agg.minimized_windows.push(c.address.clone());
+                active_minimized_addrs.insert(c.address.clone());
                 if !self.minimized_order.contains(&c.address) {
                     self.minimized_order.push(c.address.clone());
                 }
                 if !cfg.minimize.into_app_icon {
-                    minimized_tiles.push(c.clone());
+                    minimized_tiles.push((c.clone(), entry));
                 }
             } else {
                 agg.windows.push(c.address.clone());
                 self.minimized_order.retain(|a| a != &c.address);
             }
+        }
+
+        // Clean up cached thumbnails for windows that were restored or closed.
+        let stale_thumbs: Vec<String> = self
+            .thumb_generations
+            .keys()
+            .filter(|addr| !active_minimized_addrs.contains(*addr))
+            .cloned()
+            .collect();
+        for addr in stale_thumbs {
+            self.thumb_generations.remove(&addr);
+            remove_thumbnail(&addr);
         }
 
         // Clear launching state immediately once a matching window is running,
@@ -1022,29 +1044,35 @@ impl DockState {
         }
 
         // Individual minimized window tiles when minimize.into_app_icon == false.
-        for mc in minimized_tiles {
+        for (mc, parent_entry) in minimized_tiles {
             let title = if mc.title.trim().is_empty() {
                 mc.class.clone()
             } else {
                 mc.title.clone()
             };
+            let thumb_gen = *self.thumb_generations.entry(mc.address.clone()).or_insert_with(|| {
+                let g = self.next_thumb_gen;
+                self.next_thumb_gen = self.next_thumb_gen.wrapping_add(1).max(1);
+                g
+            });
             let key = format!("__minimized__:{}", mc.address);
-            let icon_key = "__builtin__:minimized".to_string();
+            let icon_key = format!("__minimized__:{}:{thumb_gen}", mc.address);
+            let icon_name = parent_entry.as_ref().and_then(|e| e.icon.clone());
             let atlas_slot = self.atlas_slots.get(&icon_key).copied().unwrap_or(0);
             next_items.push(TileItem {
                 key,
                 app_id: mc.class.clone(),
-                display_name: middle_ellipsize(&title, 28),
+                display_name: title,
                 kind: TileKind::MinimizedWindow(mc.address.clone()),
                 zone: TileZone::RightUtility,
-                entry: None,
-                icon_name: None,
+                entry: parent_entry,
+                icon_name,
                 icon_key,
                 atlas_slot,
                 pinned: false,
                 is_running: false,
                 is_focused: false,
-                is_minimized: true,
+                is_minimized: false,
                 is_urgent: false,
                 launching: false,
                 badge_count: 0,
@@ -1302,7 +1330,26 @@ impl DockState {
                 "__builtin__:trash-empty" => (generate_trash_icon_rgba8(false, 128), 128, 128),
                 "__builtin__:trash-full" => (generate_trash_icon_rgba8(true, 128), 128, 128),
                 "__builtin__:stack" => (generate_stack_icon_rgba8(128), 128, 128),
-                "__builtin__:minimized" => (generate_minimized_icon_rgba8(128), 128, 128),
+                ik if ik.starts_with("__minimized__:") => {
+                    let addr = match item.kind {
+                        TileKind::MinimizedWindow(ref a) => a.as_str(),
+                        _ => "",
+                    };
+                    let app_icon =
+                        resolve_and_decode_icon(item.icon_name.as_deref(), &item.app_id, decode_px);
+                    let shot = load_thumbnail_rgba8(addr);
+                    let shot_ref = shot
+                        .as_ref()
+                        .map(|(px, sw, sh)| (px.as_slice(), *sw, *sh));
+                    let composed = composite_minimized_tile_rgba8(
+                        decode_px as i32,
+                        shot_ref,
+                        &app_icon.pixels,
+                        app_icon.width,
+                        app_icon.height,
+                    );
+                    (composed, decode_px as i32, decode_px as i32)
+                }
                 _ => {
                     let decoded =
                         resolve_and_decode_icon(item.icon_name.as_deref(), &item.app_id, decode_px);
@@ -1616,12 +1663,14 @@ impl DockState {
                 if let Some(client) = self.hypr_client.as_ref() {
                     let target_ws = self
                         .tracker
-                        .minimized_return_workspace(addr)
-                        .or_else(|| self.tracker.active_workspace())
+                        .active_workspace()
+                        .or_else(|| self.tracker.minimized_return_workspace(addr))
                         .unwrap_or("1");
                     if let Err(err) = client.restore_window(addr, target_ws) {
                         eprintln!("restore_window failed for {addr}: {err}");
                     } else {
+                        remove_thumbnail(addr);
+                        self.thumb_generations.remove(addr);
                         self.sounds.play(SoundEvent::Restore, &sounds_cfg);
                     }
                 }
@@ -1783,6 +1832,8 @@ impl DockState {
             }
             TileKind::MinimizedWindow(ref addr) => {
                 entries.push((0, "Restore Window".into(), "".into(), false, PopupRowAction::FocusWindow(addr.clone())));
+                entries.push((1, "".into(), "".into(), false, PopupRowAction::None));
+                entries.push((0, "Close Window".into(), "".into(), false, PopupRowAction::CloseWindow(addr.clone())));
             }
             TileKind::App => {
                 let mut has_win = false;
@@ -2054,14 +2105,27 @@ impl DockState {
                     {
                         let target_ws = self
                             .tracker
-                            .minimized_return_workspace(&addr)
-                            .or_else(|| self.tracker.active_workspace())
+                            .active_workspace()
+                            .or_else(|| self.tracker.minimized_return_workspace(&addr))
                             .unwrap_or("1");
                         if client.restore_window(&addr, target_ws).is_ok() {
+                            remove_thumbnail(&addr);
+                            self.thumb_generations.remove(&addr);
                             self.sounds.play(SoundEvent::Restore, &sounds_cfg);
                         }
                     } else {
                         let _ = client.focus_window(&addr);
+                    }
+                }
+                self.close_popup_requested = true;
+            }
+            PopupRowAction::CloseWindow(addr) => {
+                if let Some(client) = self.hypr_client.as_ref() {
+                    if let Err(err) = client.close_window(&addr) {
+                        eprintln!("close_window failed for {addr}: {err}");
+                    } else {
+                        remove_thumbnail(&addr);
+                        self.thumb_generations.remove(&addr);
                     }
                 }
                 self.close_popup_requested = true;
@@ -2425,7 +2489,15 @@ impl DockState {
                     self.hypr_client.as_ref(),
                     self.tracker.focused_address().map(str::to_owned),
                 ) {
+                    if let Some(info) = self.tracker.client(&focused) {
+                        let _ = capture_window_thumbnail(info);
+                        let thumb_gen = self.next_thumb_gen;
+                        self.next_thumb_gen = self.next_thumb_gen.wrapping_add(1).max(1);
+                        self.thumb_generations.insert(focused.clone(), thumb_gen);
+                    }
                     if let Err(err) = client.minimize_window(&focused) {
+                        remove_thumbnail(&focused);
+                        self.thumb_generations.remove(&focused);
                         return format!("err {err}");
                     }
                     self.sounds.play(SoundEvent::Minimize, &sounds_cfg);
@@ -2443,12 +2515,14 @@ impl DockState {
                     if let Some(addr) = candidate {
                         let ws = self
                             .tracker
-                            .minimized_return_workspace(&addr)
-                            .or_else(|| self.tracker.active_workspace())
+                            .active_workspace()
+                            .or_else(|| self.tracker.minimized_return_workspace(&addr))
                             .unwrap_or("1");
                         if let Err(err) = client.restore_window(&addr, ws) {
                             return format!("err {err}");
                         }
+                        remove_thumbnail(&addr);
+                        self.thumb_generations.remove(&addr);
                         self.sounds.play(SoundEvent::Restore, &sounds_cfg);
                         return format!("ok restored={addr}");
                     }
@@ -3898,6 +3972,22 @@ impl Dispatch<wl_pointer::WlPointer, ()> for DockState {
                     (wl_pointer::ButtonState::Pressed, BTN_RIGHT) => {
                         if let Some(slot) = state.hit_test_tile(state.pointer_x, state.pointer_y) {
                             state.request_context_menu(slot);
+                        }
+                    }
+                    (wl_pointer::ButtonState::Pressed, BTN_MIDDLE) => {
+                        if let Some(slot) = state.hit_test_tile(state.pointer_x, state.pointer_y)
+                            && let Some(item) = state.items.get(slot)
+                            && let TileKind::MinimizedWindow(ref addr) = item.kind
+                        {
+                            let addr = addr.clone();
+                            if let Some(client) = state.hypr_client.as_ref() {
+                                if let Err(err) = client.close_window(&addr) {
+                                    eprintln!("close_window failed for {addr}: {err}");
+                                } else {
+                                    remove_thumbnail(&addr);
+                                    state.thumb_generations.remove(&addr);
+                                }
+                            }
                         }
                     }
                     (wl_pointer::ButtonState::Pressed, BTN_LEFT) => {
